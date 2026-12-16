@@ -1,0 +1,14 @@
+id: pr-107
+repo: rd-blog
+pr: 107
+title: "2FA setup: read-only page, POST to start, show recovery codes once"
+type: bugfix
+size: M
+layer: fullstack
+base: 45e30b85cfd3fd9582525c06a2b7c2bfc9e4203b
+solution: 734d2fdafcbf29247e13fc555f42448c0bb43573
+testFiles:
+  - tests/Feature/Auth/TwoFactorSetupTest.php
+  - tests/Feature/System/GetRoutesDoNotWriteTest.php
+  - tests/frontend/pages/auth/SetupTwoFactor.test.ts
+instruction: ready

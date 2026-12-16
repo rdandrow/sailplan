@@ -1,0 +1,32 @@
+name: rd-blog
+path: ../rd-blog          # relative to this project; only ever read, through git
+branch: develop
+dockerfile: rd-blog.Dockerfile
+
+overlay: [tests, phpunit.xml]
+strip: [.claude]          # its settings enable plugins that the sandbox can't download
+lockfiles: [composer.lock, package-lock.json]
+sourceMatch: ["app/**", "bootstrap/**", "config/**", "database/**", "resources/**", "routes/**"]
+backendMatch: ["app/**", "bootstrap/**", "config/**", "database/**", "routes/**"]
+frontendMatch: ["resources/**"]
+
+env:
+  DB_HOST: db
+  DB_DATABASE: rd_blog_test
+  DB_USERNAME: rd_blog_user
+  DB_PASSWORD: sandbox-only
+  LARAVEL_BYPASS_ENV_CHECK: "1"
+
+services:
+  - name: db
+    image: postgres:16
+    env: { POSTGRES_USER: rd_blog_user, POSTGRES_PASSWORD: sandbox-only, POSTGRES_DB: rd_blog_test }
+    ready: pg_isready -h 127.0.0.1 -U rd_blog_user -d rd_blog_test
+
+# Run on the finished code before its tests. A failure here fails the attempt.
+prepare:
+  - npm run build
+
+tests:
+  - { match: "tests/{Feature,Unit}/**/*Test.php", command: "vendor/bin/pest --log-junit {junit} {files}" }
+  - { match: "tests/frontend/**/*.test.ts", command: "npx vitest run --reporter=junit --outputFile={junit} {files}" }

@@ -1,0 +1,188 @@
+# Sailplan: v1 plan
+
+*A sail plan is the set of sails a ship carries, changed to suit the wind. Sailplan does the
+same for coding agents: it picks the setup that suits the task.*
+
+Status: **step 0 done** (2026-12-15); steps 1 to 7 aren't done. Nothing here starts, and
+no model is called, until the owner says so.
+
+## The question
+
+**Which agent setup should do this task, and does a change to my setup pay for itself?** A
+setup is the model, its effort level, and the skills and instructions it's given.
+
+**Goal:** a tool the owner uses, and a public example of how it was built and what
+it found. It doesn't need other users to succeed.
+
+## Similar tools, and what's different here
+
+Checked on 2026-12-15. All three are small, with 4 to 35 GitHub stars.
+
+| Tool | What it does | How far it was checked |
+|---|---|---|
+| [Seatrial](https://github.com/seatrial-sh/seatrial) | Compares agent setups before and after a change, with tasks from commits, statistics and CI checks, on Claude Code and Codex. The closest to this | README and docs read, not run |
+| [codeprobe](https://github.com/sjarmak/codeprobe) | Turns merged PRs into tasks and ranks setups | 0.14.0 run on a copy of `rd-blog`: refused, no PHP support |
+| [self-bench](https://github.com/mupt-ai/self-bench) | Hosted: finds the best models for a repo, with tests written by a paid agent | README and code layout read, not run |
+
+Sailplan aims to go **deeper, not broader**, and doesn't try to match every feature:
+
+- A pick for **one task**, which says "not enough evidence" when that's true.
+- A **backtest** of its own picks against always using one setup.
+- An estimate of **trying a cheap setup first**, then escalating.
+- Tasks that run the **full app with its real database**, with the internet blocked so an
+  agent can't look up the real fix.
+- Skills tested **as they were before each PR**, so they can't contain its lessons.
+- **Published findings** about agent-skills-kit, whatever they are.
+
+Ideas taken from Seatrial, to be credited in the README: stopping early when a result is
+clear, correcting for many comparisons, and running as a check on PRs.
+
+## What exists
+
+Mining, checking, the sandbox, grading, `recommend`, `plan`, `backtest` and `simulate`.
+Seven tasks pass their checks, and five have a finished instruction: PRs 38, 107, 112, 113
+and 126. No real agent has run.
+
+## Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | Test the kit **as it was just before each PR** started from its base commit | The kit's lessons come from real work, probably including these PRs. Today's kit could hold hints |
+| 2 | **Calibrate first**: one task, three setups, $10 cap for each run, $30 at most. Then one cap for every setup | Hitting the cap counts as a failure, and the kit does more work in each run |
+| 3 | The kit setup is **Sonnet plus all five plugins**, compared with plain Sonnet | It's what `rd-blog` uses, and only the kit differs |
+| 4 | Pay for runs with the **monthly API credits** in the owner's Claude Ultra plan, through an API key | $200 a month covers the pilot's $140 ceiling and leaves the plan's weekly usage alone |
+| 5 | Quality checks are shown beside the pass rate and **don't change the pick** | Nobody has shown yet that they predict anything |
+| 6 | The name is **Sailplan**: one word, and `sailplan` for the repo, package and command | It describes picking a setup to suit the conditions. Free on npm and PyPI on 2026-12-15. A company called SailPlan makes software for shipping fleets. Trademarks weren't checked. Loadline was dropped because it sounds like load testing |
+| 7 | Start with a **git repo whose first commit is v1**, renamed, with the usual project files | So every later change can be reviewed and undone |
+
+## Build steps
+
+None of these costs money or needs an API key. Each one ends with its own tests passing.
+
+0. **Repo and first commit.** *Done 2026-12-15.* Rename the package, command, environment variable and Docker
+   labels to `sailplan`; add the usual project files (license, `CLAUDE.md`, checks, hooks,
+   CI); then make one initial commit. Creating the GitHub repo needs the owner's go-ahead.
+   *Done when* `scripts/check.sh` and the end-to-end test pass, and no old name is left.
+1. **Prove the kit loads in the sandbox.** Start Claude Code with an invalid key and read
+   its startup message.
+   *Done when* that message lists the five plugins and their skills. *If it can't*, stop
+   and rethink the kit comparison before building more.
+2. **Setups with skills and instructions.** A setup can name plugins from a local repo (at
+   a fixed commit, or as of each task), extra instructions, settings, and the repo's own
+   `.claude` files from the task's base commit. Each run records which skills it loaded.
+   *Done when* plugin files never appear in an agent's patch, a change to a setup's
+   plugins sets its old results aside, and a task older than the kit is skipped with a
+   reason (PR 38).
+3. **`compare A B`.** The two setups on the same tasks: solved by both, one or neither,
+   cost, and whether the difference could be chance. It lists every way the setups differ,
+   and warns when the kit never loaded. When it makes several comparisons at once, it
+   corrects for that (Holm's method), so one lucky result doesn't look real.
+   *Done when* it answers "helps", "hurts", "no real difference" or "can't tell yet", and
+   simulated data shows it's wrong no more than about 5% of the time when it claims
+   something, with one comparison or many.
+4. **Quality checks.** Pint, Prettier, ESLint, the type check and PHPStan, counting only
+   issues the untouched code didn't have. Also warnings silenced, and the size of the
+   change next to the real one. PHPStan applies only to PR 126: the other ready tasks
+   predate it.
+   *Done when* each check finds a deliberate mistake, and a check that crashes shows as
+   "not measured", never as zero issues.
+5. **"Try cheap first, then escalate" in the backtest.** Two estimates from the same runs:
+   every failure noticed, and only those a person would see without the hidden tests (it
+   ran out of time or money, changed nothing, doesn't build, or broke a test that passed
+   before).
+   *Done when* both are shown for each pair of setups, the second labeled as the realistic
+   one.
+6. **Run every task's check and the end-to-end test again.** Steps 2 and 4 change how tasks
+   are built and graded. This is the last step before paid runs.
+7. **Stop early when the answer is clear.** *After the pilot, before C below.* Check the
+   results at a few points fixed in advance, and skip the remaining runs once they settle
+   the question. Looking more often makes a false result likelier, so the threshold has to
+   allow for it.
+   *Done when* simulated data shows false results stay at about 5%, and how many runs it
+   saves.
+
+## Before the first paid run
+
+The owner does these **after step 6 and before calibration**. Nothing earlier needs them.
+
+1. **Review the five `instruction.md` files** in `data/tasks/rd-blog/`. Claude wrote them,
+   and an unfair one would skew the results.
+2. **Link a Console organization** on claude.ai: Settings > Billing > API credits > Link
+   organization. This needs seven days on the plan. Only one can be linked, and changing it
+   later means contacting support, so choose with care.
+3. **Check that the credit has arrived** in that organization, and that auto-reload is off
+   and it holds no purchased credits. Requests then stop when the credit runs out, and no
+   card is charged.
+4. **Create an API key** in that same organization. A key from any other one is billed
+   normally.
+5. **Set it in the terminal that will do the runs**, as `ANTHROPIC_API_KEY`. Don't save it
+   in this project or paste it into a chat. Delete the key when the runs are done.
+
+How the credits work, as read on 2026-12-15
+([Monthly API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans)):
+$200 each billing cycle on Ultra, with no rollover. They cover `claude -p` run with a key
+from the linked organization, and everything else using that organization's keys draws on
+the same $200. Check the page again before linking.
+
+## Paid runs
+
+Every ceiling below is the most the runs could use, not an estimate, and comes out of the
+monthly credit.
+
+**A. Calibration.** PR 126 with Sonnet, Opus and Sonnet with the kit: 3 runs, **$30 at
+most**. It's the one ready task where all five quality checks apply.
+
+- No run reaches $10: keep that cap. These three runs count toward the pilot.
+- One does: stop and choose a new cap. These runs are then out of date and are repeated.
+
+Also check that the 30-minute limit is long enough, and that the kit's skills were used.
+
+**B. Pilot.** Five tasks with Sonnet and Opus, and four with the kit: 14 runs once each. At
+a $10 cap that is **$140 at most, including calibration**, so it fits in one month's credit
+if little else uses it. Otherwise, split it over two billing cycles. What runs really cost isn't
+known until A. If A shows a lower cap is safe, lowering it means repeating A's three runs.
+
+*The question:* do real PRs make fair tasks, and what does a run cost? Read every failure in
+`work/runs/` and decide whether the agent or the task was at fault.
+
+*Go on if* at least 4 of 5 tasks are fair, broken runs are rare, and the cost per run is one
+worth paying 100 times.
+
+**C. Enough tasks to say something.** From `simulate` (invented data, 10-point margin):
+
+| If the truth is | Tasks for a "supported" answer most of the time |
+|---|---|
+| One setup is far better (80% against 50%) | about 20 |
+| Both are equally good (80%) | about 100 |
+| A 10-point gap (80% against 70%) | about 100 |
+
+Step 7 comes first. Spread these runs over several months to stay within the credit. A, above, shows how many
+fit in one.
+
+`rd-blog` has 13 candidates, 9 of them newer than the kit. So it can show only big gaps,
+and **can't settle whether the kit pays off.** That needs the second repo below.
+
+**D. The result worth publishing.** "Picking by task beats one setup", "just use one setup"
+and "the kit doesn't pay for itself" are all worth writing up. Include the method, the
+limits, and how it compares with the tools above. Transcripts hold code and tool output, so
+read anything before publishing it.
+
+## Known limits
+
+- The kit is tested **unattended**. Its steps for asking questions, opening PRs and
+  checking in a browser can't work in the sandbox, so part of its value won't show.
+- Testing the kit as of each PR measures it over time, not today's version.
+- The pilot covers only bugfixes, and only Claude models.
+
+## Follow-ups
+
+| Follow-up | Pick it up when | Notes |
+|---|---|---|
+| **Second repo**: `qa-evidence-toolkit` | The pilot passes B's "go on" test | **Required for an answer about the kit.** Up to 19 candidate PRs, mostly features. First count how many are newer than the kit |
+| **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
+| **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
+| **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
+
+| **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |
+
+Not planned: a web dashboard, live routing, or a general directory of AI tools.

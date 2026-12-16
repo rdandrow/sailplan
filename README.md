@@ -1,0 +1,95 @@
+# Sailplan
+
+**Which agent setup should do this task?** An answer from measured results on your own
+repos, or "not enough evidence" when there aren't enough.
+
+> Status: **v1, not yet run with real agents.** The whole pipeline works and is tested,
+> but no model has been called, so there are no findings yet and every recommendation is
+> currently "not enough evidence".
+
+## How it works
+
+1. **Mine** merged PRs that changed both code and tests.
+2. **Check** each one in Docker: its tests must fail without the real change and pass with
+   it, twice. Those tests become the hidden grader.
+3. **Run** each agent setup on the code as it was before the PR.
+4. **Recommend** the cheapest setup that is shown to be good enough for that kind of task.
+5. **Backtest**: would following the recommendations have beaten always using one setup?
+
+```sh
+npm ci
+npm run sailplan -- mine --repo rd-blog
+npm run sailplan -- tasks --repo rd-blog
+npm run sailplan -- run --repo rd-blog            # shows the plan and the cost limit only
+npm run sailplan -- recommend "fix the login redirect" --repo rd-blog
+npm run sailplan -- plan docs/example-plan.yaml   # scope a new project
+npm run sailplan -- --help
+```
+
+Needs Node 26, git and Docker. `gh` is optional, for drafting a task from its PR.
+
+## Running it for real (this uses paid API calls)
+
+**Not yet:** [docs/PLAN.md](docs/PLAN.md) has work to finish first, and starts with a small
+calibration run. **Before the first paid run** there says when to create the API key and
+how a Claude plan's monthly credits can cover it. The command will look like this:
+
+```sh
+npm run sailplan -- run --repo rd-blog --task pr-126 --max-usd 30 --yes
+```
+
+`run` spends nothing without both `--max-usd` and `--yes`. It never starts a run that
+could pass the limit, and Claude Code stops each run at `perRunCapUsd`. A stopped run
+picks up where it left off.
+
+## What the answers mean
+
+| Verdict | Meaning |
+|---|---|
+| **supported** | With 95% confidence, at most 10 points behind every dearer setup on pass rate, and cheaper. Or: every cheaper setup is measurably worse |
+| **leaning** | The best guess so far, but it could be chance. Evidence from another repo is never more than this |
+| **not enough evidence** | Fewer than 8 tasks that the same setups all tried. Gives the configured default and says so |
+
+It uses the closest match that has enough tasks: same type, size and layer, then looser,
+then the whole repo, then other repos. The answer always says which one it used.
+
+## What keeps the results honest
+
+- **No peeking.** The sandbox has no git history, no remote, and can reach only the model
+  API. `rd-blog` is public, so otherwise an agent could read the real fix.
+- **No marking its own work.** Grading uses a new sandbox, the PR's own tests, and only the
+  agent's changes outside the test folders.
+- **Broken runs aren't failures.** An API error is recorded as an error and tried again.
+- **Old results expire.** Change a task, its instruction or a setup, and the results that
+  described the old version are left out.
+
+## Known limits
+
+- Passing the PR's tests isn't the same as good code. Nothing here reads for quality.
+- The instructions decide how fair a task is. A test can demand something the instruction
+  forgot to say, which would fail every setup alike.
+- The models may have seen public repos like `rd-blog` in training.
+- `type` and `size` from a sentence are guesses from keywords. Flags override them.
+- All seven tasks added so far are bugfixes (going by their branch names), so the pilot
+  says nothing about features.
+- Only Claude Code is supported. Another agent needs an adapter in `src/agents.ts`, its
+  API host allowed, and its CLI in the image.
+
+## Layout
+
+`config/setups.yaml` (setups and limits), `config/repos/` (one YAML file and Dockerfile for
+each repo), `data/tasks/` (tasks, instructions and checks), `data/runs.jsonl` (results),
+`work/` (logs and transcripts, not for git), `src/` (tests sit beside the code), `scripts/`
+(checks and the git hook).
+
+`npm run check` (`scripts/check.sh`) runs every check: types, tests, ShellCheck,
+`actionlint`, and scans for machine paths and private names. `npm run e2e` proves the
+sandbox and grading on a real task, free. Licensed Apache-2.0.
+
+## Similar tools
+
+[Seatrial](https://github.com/seatrial-sh/seatrial),
+[codeprobe](https://github.com/sjarmak/codeprobe) and
+[self-bench](https://github.com/mupt-ai/self-bench) also test coding agents on your own
+repo. The plan says what each does, what this does differently, and which ideas come from
+Seatrial.

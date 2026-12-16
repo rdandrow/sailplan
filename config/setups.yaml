@@ -1,0 +1,16 @@
+# The agent setups being compared. Change a setup's model or effort and its old results
+# are set aside, because they describe something else.
+claudeCodeVersion: "2.1.345"   # installed in every task image, so all runs use one version
+default: sonnet                # used when there isn't enough evidence to pick
+perRunCapUsd: 5                # Claude Code stops a run that reaches this; it counts as a failure
+timeoutMinutes: 30
+marginPoints: 10               # pass rate a cheaper setup may give up and still be picked
+minTasks: 8                    # below this, the answer is "not enough evidence"
+
+setups:
+  - { name: sonnet, agent: claude-code, model: claude-sonnet-5-5, effort: medium, enabled: true }
+  - { name: opus, agent: claude-code, model: claude-opus-5-5, effort: medium, enabled: true }
+  - { name: haiku, agent: claude-code, model: claude-haiku-5-5, enabled: false }
+  - { name: fable, agent: claude-code, model: claude-fable-5-2, effort: medium, enabled: false }
+  # Free: changes nothing, so every task must come back as a failure. Tests the pipeline.
+  - { name: do-nothing, agent: command, command: "cat > /dev/null", enabled: false }

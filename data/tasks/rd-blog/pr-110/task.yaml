@@ -1,0 +1,22 @@
+id: pr-110
+repo: rd-blog
+pr: 110
+title: "Posts: enforce who can create, view, and edit them in the policy"
+type: bugfix
+size: M
+layer: fullstack
+base: e85a816d0facaf875505053b78816d6e809cd753
+solution: cf454814b6aae7ec4ffc403d69922a73854cd5ee
+testFiles:
+  - tests/Feature/Admin/BlogPostTest.php
+  - tests/Feature/Admin/RoleBasedAccessTest.php
+  - tests/Unit/Http/Requests/StoreBlogPostRequestTest.php
+  - tests/Unit/Http/Requests/UpdateBlogPostRequestTest.php
+  - tests/Unit/Policies/BlogPostPolicyTest.php
+  - tests/frontend/pages/Admin/BlogPosts/Create.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/Drafts.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/Edit.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/EditConflict.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/Index.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/Show.test.ts
+instruction: draft

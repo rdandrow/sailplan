@@ -1,0 +1,7 @@
+# A project to scope: one line per feature. Add type, size or layer where the guess from
+# the name would be wrong.
+features:
+  - Set up the project with CI and a deploy
+  - Add sign-up and login pages with an auth API
+  - { name: Booking calendar, type: feature, size: L, layer: fullstack }
+  - Fix the time zone bug in reminder emails

@@ -1,0 +1,17 @@
+id: pr-126
+repo: rd-blog
+pr: 126
+title: "Phase 2 bugs: shared home redirect, real seeded 2FA, cache cleared on
+  user rename/delete"
+type: bugfix
+size: M
+layer: backend
+base: 70ddaa8c266f13e813197a191fb59544cb00b31d
+solution: 9f815e5e819bfebd7f89108ae3c2417a935e212d
+testFiles:
+  - tests/Feature/Auth/HomeRedirectTest.php
+  - tests/Feature/BlogPostCachingTest.php
+  - tests/Feature/Database/SeederTwoFactorTest.php
+  - tests/Unit/Models/UserTest.php
+  - tests/Unit/Services/DashboardMetricsServiceTest.php
+instruction: ready

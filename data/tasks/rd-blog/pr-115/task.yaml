@@ -1,0 +1,21 @@
+id: pr-115
+repo: rd-blog
+pr: 115
+title: Fix post links, rate limits, and profile websites, and paginate /blog
+type: bugfix
+size: M
+layer: fullstack
+base: 51f1b27e204f2947a29d7456325ed0d795179dc1
+solution: d9d8f66d36c62fdadb01808068578ab74bef5ebd
+testFiles:
+  - tests/Feature/Admin/BlogPostSlugTest.php
+  - tests/Feature/PostgreSQLQueryOptimizationTest.php
+  - tests/Feature/Public/BlogPaginationTest.php
+  - tests/Feature/Public/PublicBlogPostViewingTest.php
+  - tests/Feature/Settings/ProfileUpdateTest.php
+  - tests/Feature/System/PerformanceTest.php
+  - tests/Feature/System/RateLimitingTest.php
+  - tests/frontend/components/blog/BlogPagination.test.ts
+  - tests/frontend/pages/AuthorProfile.test.ts
+  - tests/frontend/pages/BlogSimple.test.ts
+instruction: draft

@@ -1,0 +1,272 @@
+#!/usr/bin/env node
+import { existsSync, readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { parse } from "yaml";
+import { backtest } from "./backtest.ts";
+import { guessTraits } from "./classify.ts";
+import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, saveCheck, saveTask, setupHash, taskDir, taskHash, UserError } from "./config.ts";
+import { checkTask } from "./grade.ts";
+import { draftInstruction, mine } from "./mine.ts";
+import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
+import { notReady, pending, requireKey, runAll, worstCase } from "./runner.ts";
+import { buildImage, closeAll } from "./sandbox.ts";
+import { simulate } from "./simulate.ts";
+import { LAYERS, SIZES, TYPES, type Traits } from "./types.ts";
+
+const HELP = `sailplan: which agent setup should do this task?
+
+Build the evidence
+  mine --repo R                     list merged PRs that could become tasks
+  add --repo R --pr N               turn one into a task, with a draft instruction
+  check --repo R [--task pr-N]      prove its tests work, with and without the real change (free)
+  tasks --repo R                    list the tasks and what each still needs
+  run --repo R [--task ID] [--setup NAME] [--repeats N] [--max-usd X --yes]
+                                    run the agents. Shows the plan and cost limit only,
+                                    unless given both --max-usd and --yes
+
+Use it
+  recommend "what you want done" [--repo R] [--type T] [--size S] [--layer L] [--json]
+  plan FILE.yaml [--repo R]         a pick for each feature of a project
+  results [--repo R]                pass rate and cost of each setup
+  backtest [--repo R]               do the picks beat always using one setup?
+  simulate [--cheap-pass 0.7 --strong-pass 0.8 --cheap-cost 1 --strong-cost 3]
+                                    how many tasks a comparison needs (invented data)
+
+Types: ${TYPES.join(", ")}. Sizes: ${SIZES.join(", ")}. Layers: ${LAYERS.join(", ")}.`;
+
+const { values: flags, positionals } = (() => {
+  try {
+    return parseArgs({
+      allowPositionals: true,
+      options: {
+        repo: { type: "string" }, pr: { type: "string" }, task: { type: "string", multiple: true }, setup: { type: "string", multiple: true },
+        repeats: { type: "string", default: "1" }, "max-usd": { type: "string" }, yes: { type: "boolean", default: false },
+        type: { type: "string" }, size: { type: "string" }, layer: { type: "string" }, json: { type: "boolean", default: false },
+        "cheap-pass": { type: "string", default: "0.7" }, "strong-pass": { type: "string", default: "0.8" },
+        "cheap-cost": { type: "string", default: "1" }, "strong-cost": { type: "string", default: "3" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(2);
+  }
+})();
+
+const say = (s = "") => console.log(s);
+const usd = (n: number | null) => (n === null ? "none solved" : `$${n.toFixed(2)}`);
+
+function need(name: "repo" | "pr"): string {
+  const v = flags[name];
+  if (!v) throw new UserError(`--${name} is required`);
+  return v;
+}
+
+function number(name: string, value: string | undefined, min: number, max = Infinity): number {
+  const n = Number(value);
+  if (value === undefined || value === "" || !Number.isFinite(n) || n < min || n > max) throw new UserError(`--${name} must be a number from ${min}${max === Infinity ? " up" : ` to ${max}`}`);
+  return n;
+}
+
+function oneOf<T extends string>(what: string, value: unknown, options: readonly T[]): T | undefined {
+  if (value === undefined) return undefined;
+  if (!options.includes(value as T)) throw new UserError(`${what} must be one of: ${options.join(", ")}`);
+  return value as T;
+}
+
+function table(rows: string[][]): void {
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
+  for (const r of rows) say("  " + r.map((c, i) => c.padEnd(widths[i]!)).join("  ").trimEnd());
+}
+
+// Results that describe the tasks and setups as they are now.
+function evidence(repoName?: string): { cells: Cell[]; stale: number; errors: number } {
+  const config = loadSetups();
+  const setups = new Map(config.setups.map((s) => [s.name, setupHash(s, config)]));
+  const current = new Map<string, string | null>();
+  const runs = loadRuns().filter((r) => !repoName || r.repo === repoName);
+  const kept = runs.filter((r) => {
+    const key = `${r.repo}/${r.task}`;
+    if (!current.has(key)) {
+      try { current.set(key, taskHash(loadTask(r.repo, r.task), loadRepo(r.repo))); }
+      catch (e) { if (!(e instanceof UserError)) throw e; current.set(key, null); }
+    }
+    return current.get(key) === r.taskHash && setups.get(r.setup) === r.setupHash;
+  });
+  // The free pipeline check isn't an agent, so it's never a candidate.
+  const real = kept.filter((r) => config.setups.find((s) => s.name === r.setup)!.agent !== "command");
+  return { cells: toCells(real), stale: runs.length - kept.length, errors: real.filter((r) => r.outcome === "error").length };
+}
+
+const policy = () => { const c = loadSetups(); return { marginPoints: c.marginPoints, minTasks: c.minTasks, default: c.default }; };
+
+function traitsFor(text: string, given: { type?: unknown; size?: unknown; layer?: unknown }, where: string): { traits: Traits; because: string[] } {
+  const guess = guessTraits(text);
+  const set = { type: oneOf(`${where} type`, given.type, TYPES), size: oneOf(`${where} size`, given.size, SIZES), layer: oneOf(`${where} layer`, given.layer, LAYERS) };
+  const traits = { type: set.type ?? guess.traits.type, size: set.size ?? guess.traits.size, layer: set.layer ?? guess.traits.layer };
+  const keys = ["type", "size", "layer"] as const;
+  return { traits, because: keys.map((k, i) => (set[k] ? `${k} ${set[k]}: you said so` : guess.because[i]!)) };
+}
+
+function show(r: Recommendation): void {
+  say(`${r.verdict === "not enough evidence" ? `Not enough evidence. Default: ${r.setup}` : `Use ${r.setup} (${r.verdict})`}`);
+  say(`  Why: ${r.why}`);
+  say(`  Evidence: ${r.evidence}${r.table.length ? `, ${r.tasks} tasks` : ""}`);
+  if (r.table.length) {
+    say();
+    table([["setup", "solved", "cost per task", "cost per solved task"], ...r.table.map((s) => [s.setup, `${s.passed}/${s.tasks}`, usd(s.costPerTask), usd(s.costPerSolved)])]);
+  }
+}
+
+const commands: Record<string, () => Promise<void> | void> = {
+  async mine() {
+    const repo = loadRepo(need("repo"));
+    const all = await mine(repo);
+    const good = all.filter((c) => !c.problem);
+    say(`${good.length} of ${all.length} merged PRs could become tasks:\n`);
+    table([["PR", "type", "size", "layer", "lines", "tests", "title"], ...good.map(({ task: t, lines }) => [`#${t.pr}`, t.type, t.size, t.layer, String(lines), String(t.testFiles.length), t.title.slice(0, 70)])]);
+    say("\nLeft out:");
+    const reasons = Map.groupBy(all.filter((c) => c.problem), (c) => c.problem!.replace(/ \(.*/, ""));
+    for (const [why, cs] of reasons) say(`  ${cs.length} ${why}: ${cs.map((c) => `#${c.task.pr}`).join(" ")}`);
+  },
+
+  async add() {
+    const repo = loadRepo(need("repo"));
+    const pr = number("pr", need("pr"), 1);
+    const c = (await mine(repo)).find((x) => x.task.pr === pr);
+    if (!c) throw new UserError(`No merged PR #${pr} on ${repo.branch}`);
+    if (c.problem) throw new UserError(`PR #${pr} can't be a task: ${c.problem}`);
+    if (existsSync(taskDir(repo.name, c.task.id))) throw new UserError(`${c.task.id} already exists`);
+    saveTask(c.task, await draftInstruction(repo, c));
+    say(`Added ${c.task.id}. Next: rewrite ${taskDir(repo.name, c.task.id)}/instruction.md, then run check.`);
+  },
+
+  async check() {
+    const repo = loadRepo(need("repo"));
+    const config = loadSetups();
+    const ids = flags.task ?? loadTasks(repo.name).map((t) => t.id);
+    if (ids.length === 0) throw new UserError("No tasks yet. Use add first.");
+    let bad = 0;
+    for (const id of ids) {
+      const task = loadTask(repo.name, id);
+      say(`${id}: ${task.title}\n  building its image (slow the first time)`);
+      const r = await checkTask(await buildImage(task, repo, config.claudeCodeVersion), task, repo, (s) => say(`  ${s}`));
+      saveCheck(task, r);
+      if (!r.ok) bad++;
+      say(`  ${r.ok ? "OK" : `REJECTED: ${r.reason}`} (${r.failToPass.length} tests prove the change, ${r.passToPass.length} guard what worked, ${r.unstable.length} unstable)`);
+    }
+    if (bad) process.exitCode = 1;
+  },
+
+  tasks() {
+    const repo = loadRepo(need("repo"));
+    const tasks = loadTasks(repo.name);
+    if (tasks.length === 0) return say("No tasks yet. Use mine, then add.");
+    table([["task", "type", "size", "layer", "tests", "status", "title"], ...tasks.map((t) => {
+      const c = loadCheck(t);
+      return [t.id, t.type, t.size, t.layer, c ? String(c.failToPass.length + c.passToPass.length) : "-", notReady(t, repo) ?? "ready", t.title.slice(0, 60)];
+    })]);
+  },
+
+  async run() {
+    const repo = loadRepo(need("repo"));
+    const config = loadSetups();
+    const repeats = number("repeats", flags.repeats, 1, 20);
+    if (!Number.isInteger(repeats)) throw new UserError("--repeats must be a whole number");
+    const chosen = flags.task ? flags.task.map((id) => loadTask(repo.name, id)) : loadTasks(repo.name);
+    const setups = flags.setup
+      ? flags.setup.map((n) => config.setups.find((s) => s.name === n) ?? (() => { throw new UserError(`No setup named ${n}`); })())
+      : config.setups.filter((s) => s.enabled);
+    const ready = chosen.filter((t) => { const why = notReady(t, repo); if (why) say(`Skipping ${t.id}: it ${why}`); return !why; });
+    const trials = pending(ready, setups, repeats, loadRuns(), config, repo);
+    if (trials.length === 0) return say("Nothing to run.");
+    const worst = worstCase(trials, config);
+    say(`${trials.length} runs: ${ready.length} tasks, setups ${setups.map((s) => s.name).join(", ")}, up to ${repeats} tries each.`);
+    say(worst ? `Cost: at most about $${worst.toFixed(2)} ($${config.perRunCapUsd} cap for each run), billed to your API key.` : "Cost: none. No model is called.");
+    if (worst && (!flags.yes || flags["max-usd"] === undefined)) return say("\nNothing was run. To spend money, add --max-usd X --yes.");
+    const maxUsd = worst ? number("max-usd", flags["max-usd"], 0.01) : 0;
+    requireKey(trials);
+    const r = await runAll(trials, repo, config, maxUsd, say);
+    say(`\n${r.ran} of ${trials.length} runs done, $${r.spent.toFixed(2)} spent.${r.stopped ? ` Stopped early: ${r.stopped}.` : ""}`);
+  },
+
+  recommend() {
+    const text = positionals.slice(1).join(" ").trim();
+    if (!text && !(flags.type && flags.size && flags.layer)) throw new UserError('Describe the task, for example: recommend "fix the login redirect"');
+    if (flags.repo) loadRepo(flags.repo);
+    const { traits, because } = traitsFor(text, flags, "--");
+    const { cells, stale } = evidence();
+    const r = recommend(cells, { ...traits, ...(flags.repo ? { repo: flags.repo } : {}) }, policy());
+    if (flags.json) return say(JSON.stringify({ traits, because, staleRuns: stale, ...r }, null, 2));
+    show(r);
+    say(`\n  Read as: ${because.join("; ")}`);
+    if (stale) say(`  ${stale} older runs left out: their task or setup has changed since.`);
+  },
+
+  plan() {
+    const file = positionals[1];
+    if (!file || !existsSync(file)) throw new UserError("Give a plan file, for example: plan docs/example-plan.yaml");
+    const doc = parse(readFileSync(file, "utf8")) as { features?: unknown } | null;
+    if (!Array.isArray(doc?.features) || doc.features.length === 0) throw new UserError(`${file} needs a list called features`);
+    if (flags.repo) loadRepo(flags.repo);
+    const { cells } = evidence();
+    let total = 0, unknown = 0;
+    const rows = doc.features.map((f: unknown, i) => {
+      const item = typeof f === "string" ? { name: f } : (f as Record<string, unknown> | null);
+      if (typeof item?.["name"] !== "string") throw new UserError(`${file}: feature ${i + 1} needs a name`);
+      const { traits } = traitsFor(item["name"], item, `${file}: feature ${i + 1}`);
+      const r = recommend(cells, { ...traits, ...(flags.repo ? { repo: flags.repo } : {}) }, policy());
+      const cost = r.table.find((s) => s.setup === r.setup)?.costPerTask;
+      if (cost === undefined) unknown++; else total += cost;
+      return [item["name"].slice(0, 50), `${traits.type} ${traits.size} ${traits.layer}`, r.setup, r.verdict, cost === undefined ? "unknown" : usd(cost)];
+    });
+    table([["feature", "read as", "use", "verdict", "cost per try"], ...rows]);
+    say(`\n${unknown === rows.length ? "No cost estimate: there are no results to base one on." : `About ${usd(total)} for one try at each${unknown ? `, not counting ${unknown} with no evidence` : ""}.`}`);
+    if (!flags.repo) say("A new project has no history of its own, so any evidence here comes from other repos.");
+  },
+
+  results() {
+    const { cells, stale, errors } = evidence(flags.repo);
+    if (cells.length === 0) return say("No results yet. Use run.");
+    const rows = [...Map.groupBy(cells, (c) => c.setup)].flatMap(([s, cs]) => summarize([s], new Map(cs.map((c) => [`${c.repo}/${c.task}`, new Map([[s, c]])]))));
+    table([["setup", "solved", "cost per task", "cost per solved task"], ...rows.map((s) => [s.setup, `${s.passed}/${s.tasks}`, usd(s.costPerTask), usd(s.costPerSolved)])]);
+    if (new Set(rows.map((r) => r.tasks)).size > 1) say("\nThe setups haven't all tried the same tasks, so don't compare these rows directly.");
+    if (errors || stale) say(`\nLeft out: ${errors} broken runs, ${stale} from older versions of a task or setup.`);
+  },
+
+  backtest() {
+    const b = backtest(evidence(flags.repo).cells, policy());
+    if (b.tasks) table([["strategy", "solved", "cost per task"], ...b.strategies.map((s) => [s.name, `${s.passed}/${s.tasks}`, usd(s.costPerTask)])]);
+    if (b.abstained) say(`\nNo evidence for ${b.abstained} of ${b.tasks} tasks, so the default was used.`);
+    say(`${b.tasks ? "\n" : ""}${b.verdict}`);
+  },
+
+  simulate() {
+    const p = policy();
+    const base = {
+      cheapPass: number("cheap-pass", flags["cheap-pass"], 0, 1), strongPass: number("strong-pass", flags["strong-pass"], 0, 1),
+      cheapCost: number("cheap-cost", flags["cheap-cost"], 0), strongCost: number("strong-cost", flags["strong-cost"], 0), trials: 1000, seed: 1,
+    };
+    say(`Invented data. If the cheap setup really solved ${base.cheapPass * 100}% and the strong one ${base.strongPass * 100}%, the answer would be:\n`);
+    const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
+    table([["tasks", "cheap, supported", "strong, supported", "leaning", "not enough"], ...[5, 10, 20, 30, 50, 100, 200].map((tasks) => {
+      const r = simulate({ ...base, tasks }, p);
+      return [String(tasks), pct(r.supportedCheap), pct(r.supportedStrong), pct(r.leaning), pct(r.none)];
+    })]);
+  },
+};
+
+process.once("SIGINT", () => { console.error("\nStopping and removing containers..."); void closeAll().finally(() => process.exit(130)); });
+
+const command = positionals[0];
+if (flags.help || !command) say(HELP);
+else if (!Object.hasOwn(commands, command)) { console.error(`Unknown command: ${command}\n\n${HELP}`); process.exitCode = 2; }
+else {
+  try {
+    await commands[command]!();
+  } catch (e) {
+    if (!(e instanceof UserError)) await closeAll();
+    console.error(e instanceof UserError ? e.message : e);
+    process.exitCode = 1;
+  }
+}

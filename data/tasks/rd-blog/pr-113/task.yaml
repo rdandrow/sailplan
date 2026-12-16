@@ -1,0 +1,18 @@
+id: pr-113
+repo: rd-blog
+pr: 113
+title: Fix post image, save, and home page cache bugs
+type: bugfix
+size: S
+layer: fullstack
+base: 49cb877b80e60a52d7b5f64e1d738a7e172b5a06
+solution: 51f657b84cd9919f6c18e7d7909c2653c7b2672a
+testFiles:
+  - tests/Feature/Admin/BlogPostTest.php
+  - tests/Feature/BlogPostCachingTest.php
+  - tests/Unit/Http/Requests/StoreBlogPostRequestTest.php
+  - tests/Unit/Http/Requests/UpdateBlogPostRequestTest.php
+  - tests/Unit/Services/BlogImageServiceTest.php
+  - tests/frontend/pages/Admin/BlogPosts/CreateDraft.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/EditConflict.test.ts
+instruction: ready

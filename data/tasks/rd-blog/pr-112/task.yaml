@@ -1,0 +1,23 @@
+id: pr-112
+repo: rd-blog
+pr: 112
+title: "Posts that aren't live: scheduling, admin lists, comments and likes"
+type: bugfix
+size: M
+layer: fullstack
+base: 44cbe2da7d0f5ac43448656bba7b280a1a2c5f3a
+solution: 49cb877b80e60a52d7b5f64e1d738a7e172b5a06
+testFiles:
+  - tests/Feature/Admin/BlogPostTest.php
+  - tests/Feature/Public/PublicBlogPostViewingTest.php
+  - tests/Feature/Social/BlogPostLikeTest.php
+  - tests/Feature/Social/CommentTest.php
+  - tests/Unit/Services/DashboardMetricsServiceTest.php
+  - tests/frontend/pages/Admin/BlogPosts/Create.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/Drafts.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/Edit.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/EditConflict.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/PublishDate.test.ts
+  - tests/frontend/pages/Admin/BlogPosts/Show.test.ts
+  - tests/frontend/pages/BlogPost.test.ts
+instruction: ready

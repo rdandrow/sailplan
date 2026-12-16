@@ -1,0 +1,25 @@
+{
+  "inputs": "3d0ab7b07e55",
+  "ok": true,
+  "reason": "",
+  "failToPass": [
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup confirmation` → it does not re-confirm a user who already confirmed 2FA",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup confirmation` → it rate limits confirmation attempts per user",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup confirmation` → it rejects an invalid code and leaves 2FA unconfirmed",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup confirmation` → it returns to the page the user originally asked for after confirming",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup confirmation` → it sends a user with no pending secret back to setup instead of erroring",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it clears a stale confirmation when it has to create a new secret",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it does not change the secret of a member who already confirmed 2FA",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it sends a master admin who already confirmed 2FA to the dashboard",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it sends an admin who already confirmed 2FA to the dashboard without changing the secret",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it shows the same pending secret on every visit until it is confirmed"
+  ],
+  "passToPass": [
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup confirmation` → it confirms 2FA with a valid code",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it generates a secret and recovery codes for a user without 2FA",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it redirects guests to login",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it replaces a pending secret that cannot be decrypted instead of erroring",
+    "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it replaces a pending secret that has no recovery codes instead of erroring"
+  ],
+  "unstable": []
+}

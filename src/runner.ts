@@ -1,0 +1,116 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { API_HOST, API_KEY, attempt, promptFor, type Attempt } from "./agents.ts";
+import { appendRun, at, checkInputs, instruction, loadCheck, setupHash, taskHash, UserError } from "./config.ts";
+import { agentPatch, grade, score } from "./grade.ts";
+import { buildImage, Sandbox } from "./sandbox.ts";
+import type { RepoConfig, RunRecord, Setup, SetupsConfig, Task } from "./types.ts";
+
+export type Trial = { task: Task; setup: Setup; repeat: number };
+
+// Why a task can't be run yet, or null.
+export function notReady(task: Task, repo: RepoConfig): string | null {
+  const check = loadCheck(task);
+  if (!check) return "hasn't been checked";
+  if (check.inputs !== checkInputs(task, repo)) return "has changed since it was checked";
+  if (!check.ok) return `failed its check: ${check.reason}`;
+  return task.instruction === "ready" ? null : "still has a draft instruction";
+}
+
+// Trials still to do. One that already has a result for the same task and setup is
+// skipped, so a stopped run picks up where it left off. Errors are tried again.
+export function pending(tasks: readonly Task[], setups: readonly Setup[], repeats: number, done: readonly RunRecord[], config: SetupsConfig, repo: RepoConfig): Trial[] {
+  const key = (...parts: (string | number)[]) => parts.join("|");
+  const finished = new Set(done.filter((r) => r.outcome !== "error").map((r) => key(r.repo, r.task, r.taskHash, r.setup, r.setupHash, r.repeat)));
+  const trials: Trial[] = [];
+  // Repeats on the outside: a run that stops early still has every task once.
+  for (let repeat = 1; repeat <= repeats; repeat++)
+    for (const task of tasks)
+      for (const setup of setups)
+        if (!finished.has(key(task.repo, task.id, taskHash(task, repo), setup.name, setupHash(setup, config), repeat))) trials.push({ task, setup, repeat });
+  return trials;
+}
+
+export const worstCase = (trials: readonly Trial[], c: SetupsConfig) => trials.filter((t) => t.setup.agent === "claude-code").length * c.perRunCapUsd;
+
+const redact = (text: string) => {
+  const key = process.env[API_KEY];
+  return key ? text.replaceAll(key, "[redacted]") : text;
+};
+
+export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, execute: typeof attempt = attempt): Promise<RunRecord> {
+  const { task, setup, repeat } = t;
+  const check = loadCheck(task)!;
+  const started = new Date();
+  const name = `${task.repo}-${task.id}-${setup.name}-${repeat}-${started.toISOString().replace(/[:.]/g, "")}`;
+  const dir = at("work", "runs", name);
+  mkdirSync(dir, { recursive: true });
+  const image = await buildImage(task, repo, c.claudeCodeVersion);
+
+  const paid = setup.agent === "claude-code";
+  const box = await Sandbox.start(image, repo, paid ? { allowHosts: [API_HOST], secretEnv: [API_KEY] } : {});
+  let a: Attempt;
+  let patch: Buffer = Buffer.alloc(0);
+  let durationMs = 0;
+  // Once the agent has run, its cost must be recorded whatever happens next.
+  try {
+    const begin = Date.now();
+    a = await execute(box, setup, promptFor(instruction(task)), c);
+    durationMs = Date.now() - begin;
+    writeFileSync(join(dir, "transcript.txt"), redact(a.transcript));
+    if (paid) writeFileSync(join(dir, "blocked-hosts.txt"), (await box.blocked()).join("\n") + "\n");
+    if (a.status === "finished") {
+      try {
+        patch = await agentPatch(box, repo);
+        writeFileSync(join(dir, "change.patch"), patch);
+      } catch (e) {
+        a = { ...a, status: "error", reason: `couldn't read the agent's changes: ${(e as Error).message.slice(0, 200)}` };
+      }
+    }
+  } finally {
+    await box.close();
+  }
+
+  const record: RunRecord = {
+    at: started.toISOString(), repo: task.repo, task: task.id, taskHash: taskHash(task, repo),
+    type: task.type, size: task.size, layer: task.layer,
+    setup: setup.name, setupHash: setupHash(setup, c), repeat,
+    outcome: a.status === "error" ? "error" : "fail", reason: a.reason,
+    costUsd: a.costUsd, costMeasured: a.costMeasured, durationMs, turns: a.turns,
+    testsPassed: 0, testsTotal: check.failToPass.length + check.passToPass.length,
+  };
+  if (a.status !== "finished") return record;
+  if (patch.length === 0) return { ...record, reason: "changed nothing" };
+  try {
+    const s = score(check, await grade(image, task, repo, patch, `${name}.log`));
+    return { ...record, outcome: s.passed === s.total ? "pass" : "fail", reason: s.reason, testsPassed: s.passed };
+  } catch (e) {
+    return { ...record, outcome: "error", reason: `grading broke: ${(e as Error).message.slice(0, 200)}` };
+  }
+}
+
+export async function runAll(
+  trials: readonly Trial[], repo: RepoConfig, c: SetupsConfig, maxUsd: number,
+  say: (s: string) => void, one: typeof runTrial = runTrial, save: typeof appendRun = appendRun,
+): Promise<{ spent: number; ran: number; stopped: string | null }> {
+  let spent = 0, ran = 0, errors = 0;
+  for (const t of trials) {
+    const next = t.setup.agent === "claude-code" ? c.perRunCapUsd : 0;
+    if (spent + next > maxUsd) return { spent, ran, stopped: `the next run could pass the $${maxUsd} limit` };
+    say(`${t.task.id} with ${t.setup.name}, try ${t.repeat}...`);
+    const r = await one(t, repo, c);
+    save(r);
+    ran++;
+    spent += r.costUsd;
+    say(`  ${r.outcome}: ${r.reason} ($${r.costUsd.toFixed(2)}${r.costMeasured ? "" : ", assumed"}, ${(r.durationMs / 60_000).toFixed(1)} min)`);
+    errors = r.outcome === "error" ? errors + 1 : 0;
+    if (errors === 3) return { spent, ran, stopped: "three runs in a row broke, so something is wrong with the setup" };
+  }
+  return { spent, ran, stopped: null };
+}
+
+export function requireKey(trials: readonly Trial[]): void {
+  if (trials.some((t) => t.setup.agent === "claude-code") && !process.env[API_KEY]) {
+    throw new UserError(`Set ${API_KEY} first. Runs are billed to that key.`);
+  }
+}

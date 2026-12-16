@@ -1,0 +1,12 @@
+id: pr-38
+repo: rd-blog
+pr: 38
+title: Fix 2FA setup page rotating confirmed users' secrets (lockout)
+type: bugfix
+size: M
+layer: fullstack
+base: 072c07640efb16f30923dbc6ecd444c19f604dd7
+solution: 1e13d8824463e039dbda8a1c3662ce0aa2aa9ab8
+testFiles:
+  - tests/Feature/Auth/TwoFactorSetupTest.php
+instruction: ready

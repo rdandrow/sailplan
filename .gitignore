@@ -1,0 +1,12 @@
+.DS_Store
+# No trailing slash: the pre-push hook links node_modules into its temporary
+# checkout, and a symlink isn't a directory to git.
+node_modules
+# Logs, transcripts and scratch notes from runs: never committed.
+work/
+.env
+.env.*
+# Local-only list of private names that scripts/scan-terms.sh checks for
+.forbidden-terms
+# Claude Code puts its own git worktrees here; scripts/check.sh would fail on them
+.claude/worktrees/

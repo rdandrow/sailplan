@@ -1,0 +1,124 @@
+# Project profile
+
+<!--
+Read by agent-skills-kit skills and agents (every kit plugin).
+Facts about THIS repo only: commands, ports, paths, conventions. The workflows
+and guidance live in the kit's skills. Keep the headings; write "n/a" for anything that doesn't apply
+rather than deleting the section, so skills can tell "not applicable" from
+"not filled in yet".
+-->
+
+## Stack
+
+TypeScript on Node 26 (`.nvmrc`), run directly by stripping types, with no build step;
+Bash for the repo scripts and the git hook. A command-line tool (`src/cli.ts`), one
+package, npm. One runtime dependency: `yaml`. It runs Docker (sandboxes, image builds)
+and git (reading target repos); `gh` is optional, for drafting a task from its PR.
+
+## Run
+
+- **Start:** nothing to serve. The CLI runs and exits: `npm run -s sailplan -- --help`;
+  `npm run -s sailplan -- tasks --repo rd-blog` lists tasks and their check status.
+  **Never** `run ... --yes`: it calls paid models (`CLAUDE.md` rule 1)
+- **Ready check:** n/a (no server)
+- **Port:** n/a
+- **Status / stop:** n/a (nothing stays running). A run that's interrupted leaves
+  containers and networks labelled `sailplan=1`: `docker ps -a --filter label=sailplan=1`
+- **Services:** Docker Desktop must be running for `check`, `run` and `npm run e2e`.
+  Images are tagged `sailplan/<repo>:<task>-<hash>`, one per task, several GB in all
+  (remove with `docker image rm`). Target repos are read from a clone beside this one
+  (`path` in `config/repos/<repo>.yaml`, e.g. `../rd-blog`)
+- **Production build:** none: `tsc` only type-checks
+- **Worktree setup:** `npm ci` is enough. `scripts/scan-terms.sh` reads the main clone's
+  `.forbidden-terms`, so don't copy it; the git hooks are shared by every worktree.
+  `work/` (logs, transcripts) is per checkout and gitignored
+- **Quirks:** code may use only syntax Node can erase: no `enum`, `namespace` or
+  parameter properties (the type check refuses them). `SAILPLAN_ROOT` points the code
+  at another project root (the tests use it)
+
+## Test
+
+- **Baseline (all gates):** `scripts/check.sh`: machine paths, the private-name scan,
+  ShellCheck, actionlint, the type check and every unit test. Locally a missing
+  ShellCheck or actionlint is only a warning, so read the output
+- **Unit / one test:** `npm test`; one file: `node --test src/grade.test.ts`; by name:
+  `node --test --test-name-pattern="<text>" <file>`
+- **Scoped runs:** n/a (single package)
+- **E2E:** `npm run e2e` (`src/e2e.ts rd-blog pr-38`): builds the task's image, starts a
+  sandbox, and checks the network block and grading with no model called. Needs Docker
+  and `../rd-blog`, so it's local only. `scripts/pre-push.test.ts` runs the hook and
+  `check.sh` end to end in a throwaway clone with local remotes
+- **Types / lint / format:** `npm run typecheck` (strict, see `tsconfig.json`);
+  ShellCheck and actionlint run inside `scripts/check.sh`. No TypeScript linter, no
+  formatter, no baseline file
+- **Generated code:** n/a
+- **Mutation testing:** no tool. Break the behavior by hand to show a new test can fail
+- **Test locations:** next to the code, `*.test.ts` in `src/` and `scripts/`
+
+## Plan
+
+- **Source of work:** `docs/PLAN.md`
+- **Picking the next item:** the first build step not marked done, in order. Paid runs
+  (A to D) start only with the owner's go-ahead for each, after the owner's **Before
+  the first paid run** list. Stop and ask when a step depends on an open decision
+- **Done when:** the step's *Done when* line in the plan; mark it done and update the
+  plan's status line in the same PR
+- **Conventions skill:** n/a. The rules are in `CLAUDE.md`
+
+## Branching
+
+- **Base branch:** `main`
+- **Branch names:** `feature/<slug>`, `fix/<slug>`, `chore/<slug>`, `docs/<slug>`
+- **Merge method:** merge commits. The owner merges
+- **Stacked PRs:** none so far; ask first
+- **PR body:** Summary, then the test plan `CLAUDE.md` lists (**Before opening a PR**,
+  step 6). Scan the title and body with `scripts/scan-terms.sh` before posting (step 7).
+  The repo is public: never name private repos, employers or people
+- **Audit fixes:** the audited PR's own branch
+
+## Browser
+
+- **Harness:** n/a (no web pages)
+- **URLs / accounts:** n/a
+- **Viewports / themes:** n/a
+- **Stale-build guard:** n/a
+- **PR screenshots:** n/a
+- **Tool quirks:** n/a
+
+## CI
+
+- **Workflows:** `.github/workflows/ci.yml`, on PRs and pushes to `main`: `Sailplan
+  checks` runs `scripts/check.sh` on Ubuntu (unit tests only, no Docker) (unverified:
+  no run yet)
+- **Required checks:** `Sailplan checks`, by the rule in `CLAUDE.md`. No ruleset on
+  `main` yet
+- **Artifacts:** n/a
+- **Lighthouse / perf budgets:** n/a
+- **CI quirks:**
+  - The private-name scan can't run on GitHub (`.forbidden-terms` is gitignored). It
+    runs in local checks and the pre-push hook only
+  - `npm run e2e` doesn't run in CI: it needs Docker and a clone of the target repo
+
+## Dependencies
+
+- **Package managers / lockfiles:** npm (`package-lock.json`)
+- **Upgrade policy:** Dependabot, monthly: actions in one group, dev minor and patch
+  updates in another, each major on its own. Each new dependency needs a reason in its PR
+- **Held packages:** none
+- **Tooling traps:** Dependabot doesn't bump the `actionlint` pin in `ci.yml`: change its
+  version and checksum together, by hand. The Claude Code version sandboxes install is
+  `claudeCodeVersion` in `config/setups.yaml`; nothing bumps it, and changing it
+  sets the `claude-code` setups' old results aside (`setupHash` in `src/config.ts`)
+
+## Audit
+
+- **Gates:** **Test → Baseline**, plus `npm run e2e` when the diff touches the sandbox,
+  grading, task building or a repo's Dockerfile. Name it as not run if Docker isn't up
+- **Lenses:**
+  - Anything that could let an agent see the grader, the real fix, git history or the
+    internet (`CLAUDE.md` rule 3)
+  - Any path that could spend money without `--max-usd` and `--yes` (rule 1)
+- **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
+  path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
+- **Report:** chat only. Posting it as a PR comment headed "Audit report" needs the
+  owner's go-ahead
