@@ -1,0 +1,38 @@
+---
+name: task-add
+description: Turn a merged PR of a target repo into a Sailplan task (mine, add, write a fair instruction, check, hand to the owner for review), or rewrite a task's instruction. Use before adding any task to data/tasks/ or editing an instruction.md, so every task is fair to every setup and gives nothing away.
+---
+
+A task is only as fair as its instruction. An unfair one fails every setup alike, or
+helps one, and the results then measure the instruction, not the setups.
+
+1. **Pick a candidate.** `npm run -s sailplan -- mine --repo <repo>` lists merged PRs that
+   changed code and tests, and why each other one was left out. Prefer PRs newer than
+   the kit when the kit comparison needs tasks: `run` skips a task older than a setup's
+   plugins (plan decision 1).
+2. **Add it.** `npm run -s sailplan -- add --repo <repo> --pr <n>` writes `task.yaml` and a
+   draft `instruction.md` from the PR's description (needs `gh`). The draft describes the
+   solution. It must be rewritten before any agent sees it.
+3. **Rewrite the instruction as a request.** Read the PR's tests
+   (`git -C ../<repo> diff <base> <solution> -- <testFiles>`), then write what a person
+   would ask for:
+   - the behavior wanted, and the problem it fixes as a user would see it;
+   - every name, route, message or value the tests check, exactly as they check it.
+     A test that needs something the instruction doesn't say fails every setup alike;
+   - nothing about how it was done, which files changed, or what was tested. No code
+     from the fix, no "the bug was in X";
+   - only what the PR's tests check. Leave out extras the PR also did.
+
+   `data/tasks/rd-blog/pr-126/instruction.md` is the model: numbered parts, each the
+   behavior and the names the tests rely on. Keep `type`, `size` and `layer` in
+   `task.yaml` as `add` guessed them unless they're plainly wrong.
+4. **Check it, for free.** `npm run -s sailplan -- check --repo <repo> --task pr-<n>` runs
+   the PR's tests without and with the real change, twice. It must say OK, with at least
+   one test that proves the change. A rejected task stays out; don't loosen the check.
+5. **Leave it a draft.** Keep `instruction: draft` in `task.yaml`. Only the owner sets
+   it to `ready` after reading it (the plan's **Before the first paid run**, item 1).
+   Changing an instruction later changes the task's hash, so its old results no longer
+   count.
+6. **Record it.** Update the plan's **What exists** counts and the README's task notes
+   (all bugfixes so far) in the same PR. The PR lists each task, its check result, and
+   any test the instruction had to name something for.

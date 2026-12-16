@@ -66,7 +66,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
 - **Done when:** the step's *Done when* line in the plan; mark it done and update the
   plan's status line in the same PR
 - **Conventions skill:** n/a. The rules are in `CLAUDE.md`
-- **Local skills:** `.claude/skills/setup-change/` (adding or changing a setup)
+- **Local skills:** `.claude/skills/setup-change/` (adding or changing a setup),
+  `.claude/skills/task-add/` (a PR into a task, with a fair instruction) and
+  `.claude/skills/pipeline-change/` (how tasks are built or graded)
 
 ## Branching
 

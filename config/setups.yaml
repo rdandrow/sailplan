@@ -2,7 +2,7 @@
 # are set aside, because they describe something else.
 claudeCodeVersion: "2.1.345"   # installed in every task image, so all runs use one version
 default: sonnet                # used when there isn't enough evidence to pick
-perRunCapUsd: 5                # Claude Code stops a run that reaches this; it counts as a failure
+perRunCapUsd: 10               # Claude Code stops a run that reaches this; it counts as a failure (plan decision 2)
 timeoutMinutes: 30
 marginPoints: 10               # pass rate a cheaper setup may give up and still be picked
 minTasks: 8                    # below this, the answer is "not enough evidence"

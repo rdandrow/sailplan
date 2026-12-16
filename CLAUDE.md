@@ -38,7 +38,8 @@ PR's own hidden tests, and backtests its picks. See `README.md` for how it works
   holds this repo's facts for the kit's skills; `.claude/kit-candidates.md` lessons from
   here that could improve the kit.
 - `.claude/skills/`: procedures only this repo needs. `setup-change` covers adding or
-  changing a setup in `config/setups.yaml`.
+  changing a setup in `config/setups.yaml`, `task-add` turning a PR into a task with a
+  fair instruction, and `pipeline-change` a change to how tasks are built or graded.
 - Keep dependencies few. Each new one needs a reason in its PR.
 - Licensed Apache-2.0 (`LICENSE`, `NOTICE`).
 
