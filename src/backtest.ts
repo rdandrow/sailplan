@@ -7,6 +7,8 @@ export type Backtest = {
   strategies: Scored[];
   // How many tasks the recommender had no evidence for, and used the default.
   abstained: number;
+  // Tasks left out: the default was needed there, but has no result.
+  unscored: number;
   verdict: string;
 };
 
@@ -17,27 +19,29 @@ export type Backtest = {
 export function backtest(cells: readonly Cell[], policy: Policy): Backtest {
   const all = byTask(cells);
   const setups = [...new Set(cells.map((c) => c.setup))].sort();
-  // With one result there's nothing to choose between. And a task the default hasn't tried
-  // can't be scored when the default is what the recommender falls back to.
-  const held = [...all].filter(([, row]) => row.size >= Math.min(2, setups.length) && (row.has(policy.default) || !setups.includes(policy.default)));
+  // With one result there's nothing to choose between.
+  const held = [...all].filter(([, row]) => row.size >= Math.min(2, setups.length));
   const picks = new Map<string, Cell[]>();
   const add = (name: string, cell: Cell) => picks.set(name, [...(picks.get(name) ?? []), cell]);
-  let abstained = 0;
+  let abstained = 0, unscored = 0;
 
   for (const [key, row] of held) {
     const any = row.values().next().value!;
     const rest = cells.filter((c) => `${c.repo}/${c.task}` !== key && row.has(c.setup));
-    const fallback = row.get(policy.default) ?? any;
 
     const r = recommend(rest, any, policy);
-    if (r.verdict === "not enough evidence") abstained++;
-    add("recommender", row.get(r.setup) ?? fallback);
-
     // A setup with hardly any results shouldn't be the one to beat, unless all are like that.
     const others = byTask(rest);
     const group = [policy.minTasks, 1].map((n) => comparable(others, n).setups).find((g) => g.length > 0) ?? [];
     const single = bestSingle(group, others);
-    add("best single setup", (single === undefined ? undefined : row.get(single)) ?? fallback);
+
+    // Either may come down to the default. If that never tried this task, there's no
+    // result to score, and no other setup's may stand in for it.
+    const [mine, base] = [row.get(r.setup), row.get(single ?? policy.default)];
+    if (!mine || !base) { unscored++; continue; }
+    if (r.verdict === "not enough evidence") abstained++;
+    add("recommender", mine);
+    add("best single setup", base);
 
     for (const [s, cell] of row) add(`always ${s}`, cell);
     // Knows the answers in advance: the most any recommender could achieve.
@@ -52,7 +56,7 @@ export function backtest(cells: readonly Cell[], policy: Policy): Backtest {
     costPerTask: chosen.reduce((sum, c) => sum + c.costUsd, 0) / chosen.length,
   }));
 
-  return { tasks: held.length, strategies, abstained, verdict: judge(picks, strategies, abstained, policy) };
+  return { tasks: held.length - unscored, strategies, abstained, unscored, verdict: judge(picks, strategies, abstained, policy) };
 }
 
 function judge(picks: ReadonlyMap<string, Cell[]>, strategies: readonly Scored[], abstained: number, policy: Policy): string {

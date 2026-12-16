@@ -124,11 +124,14 @@ function decide(setups: readonly string[], rows: Rows, policy: Policy): Decision
 
   // Cheap enough and good enough: shown to be at most the margin behind every dearer
   // setup. Leading so far isn't enough, because a short lead is often luck. Nor is it when
-  // a cheaper setup is within the margin so far: that one may only lack shared tasks.
+  // a cheaper setup is within the margin of everything dearer than itself so far: it may
+  // only lack shared tasks.
   const within = (a: string, b: string) => -versus(rows, a, b).diff <= margin + 1e-9;
+  const dearerThan = (s: string) => order.filter((o) => o !== s && versus(rows, s, o).cheaper);
+  const couldDo = (s: string) => dearerThan(s).every((o) => within(s, o));
   for (const s of order) {
-    const dearer = order.filter((o) => o !== s && versus(rows, s, o).cheaper);
-    if (dearer.length === 0 || order.some((o) => o !== s && !dearer.includes(o) && within(o, s))) continue;
+    const dearer = dearerThan(s);
+    if (dearer.length === 0 || order.some((o) => o !== s && !dearer.includes(o) && couldDo(o))) continue;
     const worst = Math.min(...dearer.map((o) => versus(rows, s, o).low));
     if (worst > -margin) {
       return { verdict: "supported", setup: s, why: `${saving(s, dearer.at(-1)!)}, and at worst ${points(Math.min(0, worst))} behind on pass rate (the limit is ${policy.marginPoints}).` };

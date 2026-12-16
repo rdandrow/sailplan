@@ -65,7 +65,8 @@ export async function buildImage(task: Task, repo: RepoConfig, claudeCodeVersion
 export async function rootTar(hostDir: string, name: string): Promise<Buffer> {
   const parent = mkdtempSync(join(tmpdir(), "sailplan-copy-"));
   try {
-    cpSync(hostDir, join(parent, name), { recursive: true });
+    // Links stay as they are: by default they'd be rewritten to point into this folder.
+    cpSync(hostDir, join(parent, name), { recursive: true, verbatimSymlinks: true });
     const open = (dir: string) => {
       chmodSync(dir, 0o755);
       for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -148,7 +149,7 @@ export class Sandbox {
   async copyIn(hostDir: string, path: string): Promise<void> {
     if (path.startsWith("/work")) throw new Error(`${path} is inside the repo the agent changes`);
     await docker(["cp", "-", `${this.#id}-work:${dirname(path)}`], { input: await rootTar(hostDir, basename(path)) });
-    const r = await this.sh(`find '${path}' ! -readable -o ! -user 0 | head -5`);
+    const r = await this.sh(`find '${path}' ! -user 0 -o ! -type l ! -readable | head -5`);
     if (r.code !== 0 || r.stdout.length) throw new Error(`${path} isn't readable and owned by root in the sandbox: ${r.stdout}${r.stderr}`);
   }
 

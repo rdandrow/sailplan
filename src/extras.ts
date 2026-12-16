@@ -146,7 +146,7 @@ export async function installExtras(box: Pick<Sandbox, "copyIn" | "must">, s: Se
       commit = found.commit;
       await exportCommit({ path: resolve(ROOT, s.plugins.repo) }, commit, source);
       for (const name of s.plugins.names) {
-        cpSync(join(source, s.plugins.dir, name), join(stage, "plugins", name), { recursive: true });
+        cpSync(join(source, s.plugins.dir, name), join(stage, "plugins", name), { recursive: true, verbatimSymlinks: true });
         args.push("--plugin-dir", `${EXTRAS_DIR}/plugins/${name}`);
       }
     }

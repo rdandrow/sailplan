@@ -50,7 +50,7 @@ picks up where it left off.
 
 | Verdict | Meaning |
 |---|---|
-| **supported** | With 95% confidence, at most 10 points behind every dearer setup on pass rate, and cheaper, with no cheaper setup that close to it so far. Or: every cheaper setup is measurably worse |
+| **supported** | With 95% confidence, at most 10 points behind every dearer setup on pass rate, and cheaper, with no cheaper setup that could still turn out as good. Or: every cheaper setup is measurably worse |
 | **leaning** | The best guess so far, but it could be chance. Evidence from another repo is never more than this |
 | **not enough evidence** | Fewer than 8 tasks for every setup, or fewer than 8 that any two setups both tried. Gives the configured default and says so |
 

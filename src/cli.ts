@@ -265,6 +265,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     const b = backtest(cells, policy());
     if (b.tasks) table([["strategy", "solved", "cost per task"], ...b.strategies.map((s) => [s.name, `${s.passed}/${s.tasks}`, usd(s.costPerTask)])]);
     if (b.abstained) say(`\nNo evidence for ${b.abstained} of ${b.tasks} tasks, so the default was used.`);
+    if (b.unscored) say(`\n${b.unscored} more tasks left out: there's no evidence for them, and the default has no result there.`);
     say(`${b.tasks ? "\n" : ""}${b.verdict}`);
     if (b.strategies.some((s) => s.tasks !== b.tasks)) say("\nSome setups haven't tried every task, so compare only rows with the same number of tasks.");
     noteUnchecked(unchecked);

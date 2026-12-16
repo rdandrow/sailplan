@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -135,10 +135,12 @@ test("when plugin commits can't be looked up, only the last one's results count"
 
 test("files copied into the sandbox belong to root and can be read, whatever the host's umask", async () => {
   put("stage/plugins/one/x.md", "x");
+  symlinkSync("x.md", join(root, "stage/plugins/one/link.md"));
   for (const [p, mode] of [["stage/plugins/one/x.md", 0o600], ["stage/plugins/one", 0o700], ["stage", 0o700]] as const) chmodSync(join(root, p), mode);
   const list = execFileSync("tar", ["-tv", "--numeric-owner", "-f", "-"], { input: await rootTar(join(root, "stage"), "sailplan") }).toString().trim().split("\n");
-  assert.equal(list.length, 4);
-  for (const line of list) assert.match(line, /^[d-]rwxr-xr-x\s+(0\/0|\d+ 0\s+0)\s.* sailplan\//);
+  assert.equal(list.length, 5);
+  assert.match(list.find((l) => l.startsWith("l"))!, / -> x\.md$/);
+  for (const line of list.filter((l) => !l.startsWith("l"))) assert.match(line, /^[d-]rwxr-xr-x\s+(0\/0|\d+ 0\s+0)\s.* sailplan\//);
 });
 
 test("a log can be written in a fresh clone, which has no work folder", () => {

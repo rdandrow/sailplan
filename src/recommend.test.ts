@@ -82,7 +82,7 @@ test("easy tasks only one setup could run don't make it look better", () => {
 });
 
 test("each row shows how the pick did on the same tasks", () => {
-  const r = recommend([...cells("kit", "1111111100", 1), ...cells("strong", ones(10) + "0".repeat(20), 2)], q, policy);
+  const r = recommend([...cells("kit", "1111111100", 1), ...cells("strong", ones(30), 2)], q, policy);
   const row = (name: string) => r.table.find((s) => s.setup === name)!;
   assert.deepEqual([row("kit").passed, row("kit").tasks, row("kit").pick], [8, 10, { passed: 10, costPerTask: 2 }]);
 });
@@ -94,11 +94,23 @@ test("a dearer setup isn't supported while a cheaper one is as good where both r
   assert.deepEqual([r.verdict, r.setup], ["leaning", "cheap"]);
 });
 
+test("a cheap setup too far behind the best doesn't stop the middle one being supported", () => {
+  // 88, 96 and 100 of 100: cheap is close to mid, but not to strong, so it can't be the pick.
+  const three = [...cells("cheap", "0".repeat(12) + ones(88), 1), ...cells("mid", "0".repeat(4) + ones(96), 2), ...cells("strong", ones(100), 10)];
+  const r = recommend(three, q, policy);
+  assert.deepEqual([r.verdict, r.setup], ["supported", "mid"]);
+});
+
 test("the backtest never scores another setup's result as the default's", () => {
   const all = [...cells("cheap", ones(6), 1), ...cells("strong", ones(5), 3), ...cells("kit", ones(6), 2)];
   const b = backtest(all, policy); // strong is the default, and has no result for the sixth task
-  assert.equal(b.tasks, 5);
+  assert.deepEqual([b.tasks, b.unscored], [5, 1]);
   assert.equal(b.strategies.find((s) => s.name === "recommender")!.costPerTask, 3);
+});
+
+test("the backtest keeps tasks the default hasn't tried when it isn't needed there", () => {
+  const b = backtest([...cells("cheap", ones(40), 1), ...cells("kit", ones(40), 2), ...cells("strong", "1", 3)], policy);
+  assert.deepEqual([b.tasks, b.unscored, b.abstained], [40, 0, 0]);
 });
 
 test("a setup with too few tasks in common with the others is left out, and named", () => {
