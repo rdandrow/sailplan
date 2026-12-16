@@ -2,10 +2,10 @@
 // the repo's own files that the repo config strips. All of it goes outside /work or is
 // left out of the agent's change, so none of it can be graded as the agent's work.
 import { execFileSync } from "node:child_process";
-import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { at, ROOT, setupHash, UserError } from "./config.ts";
+import { instructionsText, ROOT, setupHash, UserError } from "./config.ts";
 import { exportCommit, overlayTar, type Sandbox } from "./sandbox.ts";
 import type { RepoConfig, Setup, SetupsConfig, Task } from "./types.ts";
 
@@ -70,12 +70,18 @@ export function pluginCommit(s: Setup, task: Task, repo: RepoConfig): PluginComm
   return { commit };
 }
 
+// The parts of a setup that are read from outside its config. A run reads them once, and
+// both installs them and files its result under them, so a pull or an edit while its
+// image builds can't make the result describe something the agent didn't have.
+export type Resolved = { plugins: PluginCommit | null; instructions: string | null };
+export const resolveExtras = (s: Setup, task: Task, repo: RepoConfig): Resolved => ({ plugins: pluginCommit(s, task, repo), instructions: instructionsText(s) });
+
 // The hash a run's result is filed under: the setup's, plus the plugin commit this task
 // resolves to. So a result made with other plugin files never counts as this setup's,
 // even when "as of the task" picks another commit after the plugin repo's history changes.
-export function runSetupHash(s: Setup, c: SetupsConfig, task: Task, repo: RepoConfig): string {
-  const r = pluginCommit(s, task, repo);
-  return r && "commit" in r ? `${setupHash(s, c)}@${r.commit.slice(0, 12)}` : setupHash(s, c);
+export function runSetupHash(s: Setup, c: SetupsConfig, task: Task, repo: RepoConfig, { plugins, instructions }: Resolved = resolveExtras(s, task, repo)): string {
+  const own = setupHash(s, c, instructions);
+  return plugins && "commit" in plugins ? `${own}@${plugins.commit.slice(0, 12)}` : own;
 }
 
 // Whether a stored result still describes this setup. "unchecked": its plugin commit can't
@@ -87,6 +93,15 @@ export function resultState(storedHash: string, s: Setup, c: SetupsConfig, task:
     if (!(e instanceof UserError)) throw e;
     return storedHash.startsWith(`${setupHash(s, c)}@`) ? "unchecked" : "stale";
   }
+}
+
+// Results whose plugin commit can't be looked up may come from several commits. Only those
+// from the one run last are kept, so an outdated result isn't counted as another try.
+export function lastFiled<R extends { at: string; repo: string; task: string; setup: string; setupHash: string }>(runs: readonly R[]): R[] {
+  const last = new Map<string, R>();
+  const key = (r: R) => [r.repo, r.task, r.setup].join("|");
+  for (const r of runs) { const l = last.get(key(r)); if (!l || Date.parse(r.at) >= Date.parse(l.at)) last.set(key(r), r); }
+  return runs.filter((r) => last.get(key(r))!.setupHash === r.setupHash);
 }
 
 // The plugin commit a run would use, for the plan shown before paying. A pick that is the
@@ -119,15 +134,13 @@ const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // Puts a setup's extras in a started sandbox. Returns the Claude Code arguments that load
 // them, and the plugin commit used.
-export async function installExtras(box: Sandbox, s: Setup, task: Task, repo: RepoConfig): Promise<{ args: string[]; pluginCommit: string | null }> {
+export async function installExtras(box: Pick<Sandbox, "copyIn" | "must">, s: Setup, task: Task, repo: RepoConfig, resolved = resolveExtras(s, task, repo)): Promise<{ args: string[]; pluginCommit: string | null }> {
   const args: string[] = [];
   let commit: string | null = null;
   const stage = mkdtempSync(join(tmpdir(), "sailplan-extras-"));
   const source = mkdtempSync(join(tmpdir(), "sailplan-plugins-"));
   try {
-    // mkdtemp makes the folder private; docker cp keeps the mode, and the agent must read it.
-    chmodSync(stage, 0o755);
-    const found = pluginCommit(s, task, repo);
+    const found = resolved.plugins;
     if (found && "skip" in found) throw new UserError(`${task.id} can't run with ${s.name}: ${found.skip}`);
     if (found && s.plugins) {
       commit = found.commit;
@@ -141,8 +154,8 @@ export async function installExtras(box: Sandbox, s: Setup, task: Task, repo: Re
       writeFileSync(join(stage, "settings.json"), JSON.stringify(s.settings, null, 2) + "\n");
       args.push("--settings", `${EXTRAS_DIR}/settings.json`);
     }
-    if (s.instructions !== undefined) {
-      writeFileSync(join(stage, "instructions.md"), readFileSync(at(s.instructions)));
+    if (resolved.instructions !== null) {
+      writeFileSync(join(stage, "instructions.md"), resolved.instructions);
       args.push("--append-system-prompt", `"$(cat ${EXTRAS_DIR}/instructions.md)"`);
     }
     if (args.length) await box.copyIn(stage, EXTRAS_DIR);

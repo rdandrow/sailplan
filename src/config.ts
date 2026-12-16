@@ -92,11 +92,13 @@ export function loadRepo(name: string): RepoConfig {
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 12);
 
+export const instructionsText = (s: Setup) => (s.instructions === undefined ? null : readFileSync(at(s.instructions), "utf8"));
+
 // Everything that makes a setup what it is. Results from an older version of a setup
 // describe something else, so they're set aside. The instructions count by their text.
-export const setupHash = (s: Setup, c: SetupsConfig) =>
+export const setupHash = (s: Setup, c: SetupsConfig, instructions = instructionsText(s)) =>
   hash([s.agent, s.model, s.effort, s.command, s.agent === "claude-code" ? c.claudeCodeVersion : null, c.perRunCapUsd, c.timeoutMinutes,
-    s.plugins ?? null, s.instructions === undefined ? null : readFileSync(at(s.instructions), "utf8"), s.settings ?? null, s.repoFiles ?? null]);
+    s.plugins ?? null, instructions, s.settings ?? null, s.repoFiles ?? null]);
 
 // Raise this when the way tasks are built or graded changes: old checks and results then
 // no longer count.

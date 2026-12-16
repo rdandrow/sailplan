@@ -5,14 +5,14 @@ import { parse } from "yaml";
 import { backtest } from "./backtest.ts";
 import { guessTraits } from "./classify.ts";
 import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, saveCheck, saveTask, taskDir, taskHash, UserError } from "./config.ts";
-import { pluginNote, repoFilesProblem, resultState, unavailable } from "./extras.ts";
+import { lastFiled, pluginNote, repoFilesProblem, resultState, unavailable } from "./extras.ts";
 import { checkTask } from "./grade.ts";
 import { draftInstruction, mine } from "./mine.ts";
 import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
 import { notReady, pending, requireKey, runAll, worstCase } from "./runner.ts";
 import { buildImage, closeAll } from "./sandbox.ts";
 import { simulate } from "./simulate.ts";
-import { LAYERS, SIZES, TYPES, type Traits } from "./types.ts";
+import { LAYERS, SIZES, TYPES, type RunRecord, type Traits } from "./types.ts";
 
 const HELP = `sailplan: which agent setup should do this task?
 
@@ -86,9 +86,8 @@ function evidence(repoName?: string): { cells: Cell[]; stale: number; errors: nu
   const setups = new Map(config.setups.map((s) => [s.name, s]));
   // Each run's state, worked out once for each task, setup and stored hash.
   const states = new Map<string, "current" | "stale" | "unchecked">();
-  let unchecked = 0;
   const runs = loadRuns().filter((r) => !repoName || r.repo === repoName);
-  const kept = runs.filter((r) => {
+  const matched = runs.filter((r) => {
     const key = [r.repo, r.task, r.taskHash, r.setup, r.setupHash].join("|");
     let state = states.get(key);
     if (!state) {
@@ -100,12 +99,14 @@ function evidence(repoName?: string): { cells: Cell[]; stale: number; errors: nu
       } catch (e) { if (!(e instanceof UserError)) throw e; /* the task or repo config is gone */ }
       states.set(key, state);
     }
-    if (state === "unchecked") unchecked++;
     return state !== "stale";
   });
+  const isUnchecked = (r: RunRecord) => states.get([r.repo, r.task, r.taskHash, r.setup, r.setupHash].join("|")) === "unchecked";
+  const last = new Set(lastFiled(matched.filter(isUnchecked)));
+  const kept = matched.filter((r) => !isUnchecked(r) || last.has(r));
   // The free pipeline check isn't an agent, so it's never a candidate.
   const real = kept.filter((r) => config.setups.find((s) => s.name === r.setup)!.agent !== "command");
-  return { cells: toCells(real), stale: runs.length - kept.length, errors: real.filter((r) => r.outcome === "error").length, unchecked };
+  return { cells: toCells(real), stale: runs.length - kept.length, errors: real.filter((r) => r.outcome === "error").length, unchecked: last.size };
 }
 
 function noteUnchecked(n: number): void {
@@ -128,8 +129,11 @@ function show(r: Recommendation): void {
   say(`  Evidence: ${r.evidence}${r.table.length ? `, ${r.tasks} tasks` : ""}`);
   if (r.table.length) {
     say();
-    table([["setup", "solved", "cost per task", "cost per solved task"], ...r.table.map((s) => [s.setup, `${s.passed}/${s.tasks}`, usd(s.costPerTask), usd(s.costPerSolved)])]);
-    if (new Set(r.table.map((s) => s.tasks)).size > 1) say(`\n  Each row covers the tasks that setup shares with ${r.setup}, so compare the other rows only with it.`);
+    // Setups that ran different tasks: each row then needs the pick's score on its own tasks.
+    const uneven = new Set(r.table.map((s) => s.tasks)).size > 1;
+    table([["setup", "solved", "cost per task", "cost per solved task", ...(uneven ? [`${r.setup} on the same tasks`] : [])],
+      ...r.table.map((s) => [s.setup, `${s.passed}/${s.tasks}`, usd(s.costPerTask), usd(s.costPerSolved), ...(uneven ? [`${s.pick.passed}/${s.tasks}, ${usd(s.pick.costPerTask)}`] : [])])]);
+    if (uneven) say(`\n  The setups ran different tasks, so compare each row only with ${r.setup}'s score at its end.`);
   }
   if (r.leftOut.length) say(`\n  Not compared: ${r.leftOut.join(", ")} (too few tasks in common with the others).`);
 }

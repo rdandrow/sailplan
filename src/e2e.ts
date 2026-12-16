@@ -59,6 +59,7 @@ try {
   assert.equal((await kitBox.must("git status --porcelain")).toString(), "");
   assert.equal((await agentPatch(kitBox, repo)).length, 0);
   assert.notEqual((await kitBox.sh(`touch ${EXTRAS_DIR}/x`)).code, 0);
+  assert.equal((await kitBox.must(`find ${EXTRAS_DIR} ! -user 0 -o ! -group 0 -o -perm /022`)).toString(), "");
   assert.notEqual((await kitBox.sh("test -e .claude/settings.json")).code, 0);
   ok("the plugins and the repo's .claude files are in place, read-only or outside the agent's change, without the repo's settings");
 

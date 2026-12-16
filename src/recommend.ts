@@ -9,6 +9,9 @@ export type Cell = Traits & { repo: string; task: string; setup: string; passed:
 
 export type SetupSummary = { setup: string; passed: number; tasks: number; costPerTask: number; costPerSolved: number | null };
 
+// A setup in a recommendation, with how the pick did on the same tasks.
+export type Row = SetupSummary & { pick: { passed: number; costPerTask: number } };
+
 export type Verdict = "supported" | "leaning" | "not enough evidence";
 
 export type Recommendation = {
@@ -21,7 +24,7 @@ export type Recommendation = {
   // The evidence comes from a different repo than the one asked about.
   borrowed: boolean;
   // Each setup on the tasks it shares with the pick.
-  table: SetupSummary[];
+  table: Row[];
   // Setups with enough tasks, but too few in common with the others to compare.
   leftOut: string[];
 };
@@ -120,10 +123,12 @@ function decide(setups: readonly string[], rows: Rows, policy: Policy): Decision
   const order = ranked(setups, (a, b) => versus(rows, a, b).cheaper); // cheapest first
 
   // Cheap enough and good enough: shown to be at most the margin behind every dearer
-  // setup. Leading so far isn't enough, because a short lead is often luck.
+  // setup. Leading so far isn't enough, because a short lead is often luck. Nor is it when
+  // a cheaper setup is within the margin so far: that one may only lack shared tasks.
+  const within = (a: string, b: string) => -versus(rows, a, b).diff <= margin + 1e-9;
   for (const s of order) {
     const dearer = order.filter((o) => o !== s && versus(rows, s, o).cheaper);
-    if (dearer.length === 0) continue;
+    if (dearer.length === 0 || order.some((o) => o !== s && !dearer.includes(o) && within(o, s))) continue;
     const worst = Math.min(...dearer.map((o) => versus(rows, s, o).low));
     if (worst > -margin) {
       return { verdict: "supported", setup: s, why: `${saving(s, dearer.at(-1)!)}, and at worst ${points(Math.min(0, worst))} behind on pass rate (the limit is ${policy.marginPoints}).` };
@@ -134,7 +139,7 @@ function decide(setups: readonly string[], rows: Rows, policy: Policy): Decision
   if (dearest && cheaper.every((s) => versus(rows, s, best).high < 0)) {
     return { verdict: "supported", setup: best, why: "Every cheaper setup solved measurably fewer tasks." };
   }
-  const close = cheaper.find((s) => -versus(rows, s, best).diff <= margin + 1e-9);
+  const close = cheaper.find((s) => within(s, best));
   if (close) {
     return { verdict: "leaning", setup: close, why: `${saving(close, best)} with a similar pass rate so far, but it could still be up to ${points(versus(rows, close, best).low)} behind.` };
   }
@@ -143,11 +148,15 @@ function decide(setups: readonly string[], rows: Rows, policy: Policy): Decision
 
 // The pick on every task it shares with another compared setup, and each other setup on
 // the tasks it shares with the pick.
-function tableFor(pick: string, setups: readonly string[], rows: Rows): SetupSummary[] {
-  if (setups.length === 1) return summarize(setups, rows);
+function tableFor(pick: string, setups: readonly string[], rows: Rows): Row[] {
+  const row = (s: string, on: Rows): Row[] => {
+    const [mine] = summarize([pick], on);
+    return summarize([s], on).map((x) => ({ ...x, pick: { passed: mine!.passed, costPerTask: mine!.costPerTask } }));
+  };
+  if (setups.length === 1) return row(pick, rows);
   const others = setups.filter((s) => s !== pick);
   const own = new Map([...rows].filter(([, r]) => others.some((s) => r.has(s))));
-  return [...summarize([pick], own), ...others.flatMap((s) => summarize([s], shared(rows, pick, s)))]
+  return [...row(pick, own), ...others.flatMap((s) => row(s, shared(rows, pick, s)))]
     .sort((a, b) => a.costPerTask - b.costPerTask || a.setup.localeCompare(b.setup));
 }
 

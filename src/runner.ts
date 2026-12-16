@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_HOST, API_KEY, attempt, NOTHING_LOADED, promptFor, type Attempt } from "./agents.ts";
 import { appendRun, at, checkInputs, instruction, loadCheck, taskHash, UserError } from "./config.ts";
-import { installExtras, runSetupHash, unavailable } from "./extras.ts";
+import { installExtras, resolveExtras, runSetupHash, unavailable } from "./extras.ts";
 import { agentPatch, grade, score } from "./grade.ts";
 import { buildImage, Sandbox } from "./sandbox.ts";
 import type { RepoConfig, RunRecord, Setup, SetupsConfig, Task } from "./types.ts";
@@ -47,7 +47,8 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   const name = `${task.repo}-${task.id}-${setup.name}-${repeat}-${started.toISOString().replace(/[:.]/g, "")}`;
   // Before anything runs: the record must describe the setup as it was used, even if a
   // file it reads changes during the run.
-  const filedUnder = runSetupHash(setup, c, task, repo);
+  const resolved = resolveExtras(setup, task, repo);
+  const filedUnder = runSetupHash(setup, c, task, repo, resolved);
   const dir = at("work", "runs", name);
   mkdirSync(dir, { recursive: true });
   const image = await buildImage(task, repo, c.claudeCodeVersion);
@@ -60,7 +61,7 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   let pluginCommit: string | null = null;
   // Once the agent has run, its cost must be recorded whatever happens next.
   try {
-    const extras = await installExtras(box, setup, task, repo).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+    const extras = await installExtras(box, setup, task, repo, resolved).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
     if (extras instanceof Error) {
       // A broken run, recorded like any other, so the runs after it still go ahead.
       a = { status: "error", reason: `couldn't set up ${setup.name}: ${extras.message.slice(0, 200)}`, costUsd: 0, costMeasured: true, turns: null, transcript: "", ...NOTHING_LOADED, skillsUsed: [] };

@@ -81,6 +81,26 @@ test("easy tasks only one setup could run don't make it look better", () => {
   assert.deepEqual([r.verdict, r.setup], ["leaning", "strong"]);
 });
 
+test("each row shows how the pick did on the same tasks", () => {
+  const r = recommend([...cells("kit", "1111111100", 1), ...cells("strong", ones(10) + "0".repeat(20), 2)], q, policy);
+  const row = (name: string) => r.table.find((s) => s.setup === name)!;
+  assert.deepEqual([row("kit").passed, row("kit").tasks, row("kit").pick], [8, 10, { passed: 10, costPerTask: 2 }]);
+});
+
+test("a dearer setup isn't supported while a cheaper one is as good where both ran", () => {
+  // Cheap ties strong on all 30 shared tasks, but shares only 8 with the kit.
+  const run = (setup: string, from: number, to: number, cost: number) => cells(setup, ones(to), cost).slice(from);
+  const r = recommend([...run("cheap", 0, 30, 1), ...run("strong", 0, 60, 3), ...run("kit", 22, 60, 5)], q, policy);
+  assert.deepEqual([r.verdict, r.setup], ["leaning", "cheap"]);
+});
+
+test("the backtest never scores another setup's result as the default's", () => {
+  const all = [...cells("cheap", ones(6), 1), ...cells("strong", ones(5), 3), ...cells("kit", ones(6), 2)];
+  const b = backtest(all, policy); // strong is the default, and has no result for the sixth task
+  assert.equal(b.tasks, 5);
+  assert.equal(b.strategies.find((s) => s.name === "recommender")!.costPerTask, 3);
+});
+
 test("a setup with too few tasks in common with the others is left out, and named", () => {
   const apart = cells("kit", ones(9), 2).map((c) => ({ ...c, task: `k-${c.task}` }));
   const r = recommend([...cells("cheap", ones(30), 1), ...cells("strong", ones(30), 3), ...apart], q, policy);

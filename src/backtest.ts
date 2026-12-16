@@ -17,8 +17,9 @@ export type Backtest = {
 export function backtest(cells: readonly Cell[], policy: Policy): Backtest {
   const all = byTask(cells);
   const setups = [...new Set(cells.map((c) => c.setup))].sort();
-  // With one result there's nothing to choose between.
-  const held = [...all].filter(([, row]) => row.size >= Math.min(2, setups.length));
+  // With one result there's nothing to choose between. And a task the default hasn't tried
+  // can't be scored when the default is what the recommender falls back to.
+  const held = [...all].filter(([, row]) => row.size >= Math.min(2, setups.length) && (row.has(policy.default) || !setups.includes(policy.default)));
   const picks = new Map<string, Cell[]>();
   const add = (name: string, cell: Cell) => picks.set(name, [...(picks.get(name) ?? []), cell]);
   let abstained = 0;

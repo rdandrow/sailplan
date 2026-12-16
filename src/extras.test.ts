@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -14,10 +14,10 @@ const put = (path: string, text: string) => { mkdirSync(dirname(join(root, path)
 
 const { record, repo: baseRepo, setups, task: baseTask } = await import("./fixtures.ts");
 const config = await import("./config.ts");
-const { pluginCommit, pluginNote, repoFilesProblem, resultState, runSetupHash, settingsToDrop, startedAt, unavailable } = await import("./extras.ts");
+const { pluginCommit, pluginNote, repoFilesProblem, resultState, installExtras, lastFiled, resolveExtras, runSetupHash, settingsToDrop, startedAt, unavailable } = await import("./extras.ts");
 const { readLoaded, claudeCommand } = await import("./agents.ts");
 const { notLoaded, pending } = await import("./runner.ts");
-const { writeLog } = await import("./sandbox.ts");
+const { rootTar, writeLog } = await import("./sandbox.ts");
 
 // Git at fixed times, so "as of the task" has dates to compare. authored: a commit made
 // earlier and rebased, or squashed, later.
@@ -109,6 +109,36 @@ test("the plan names each task's plugin commit, and warns when the clone may be 
   assert.doesNotMatch(pluginNote(kitSetup(["one"], kitSecond), taskAt(appNew), repo)!, /WARNING/);
   assert.equal(pluginNote(s, taskAt(appOld), repo), null);
   assert.equal(pluginNote(plain, taskAt(appNew), repo), null);
+});
+
+test("a run installs exactly what its result is filed under, whatever changes meanwhile", async () => {
+  put("config/rules.md", "Be brief.\n");
+  const s: Setup = { ...plain, instructions: "config/rules.md" };
+  const t = taskAt(appNew);
+  const resolved = resolveExtras(s, t, repo);
+  const filed = runSetupHash(s, setups, t, repo, resolved);
+  put("config/rules.md", "Be thorough.\n");
+  let installed = "";
+  await installExtras({ copyIn: async (dir) => { installed = readFileSync(join(dir, "instructions.md"), "utf8"); }, must: async () => Buffer.alloc(0) }, s, t, repo, resolved);
+  assert.equal(installed, "Be brief.\n");
+  assert.equal(runSetupHash(s, setups, t, repo, resolved), filed);
+  assert.notEqual(runSetupHash(s, setups, t, repo), filed);
+});
+
+test("when plugin commits can't be looked up, only the last one's results count", () => {
+  const run = (at: string, setupHash: string, repeat = 1) => record({ at, setup: "kit", setupHash, repeat });
+  const old = run("2026-01-01T00:00:00Z", "h@a");
+  const [first, second] = [run("2026-01-02T00:00:00Z", "h@b"), run("2026-01-03T00:00:00Z", "h@b", 2)];
+  const elsewhere = { ...old, task: "pr-2" };
+  assert.deepEqual(lastFiled([second, old, first, elsewhere]), [second, first, elsewhere]);
+});
+
+test("files copied into the sandbox belong to root and can be read, whatever the host's umask", async () => {
+  put("stage/plugins/one/x.md", "x");
+  for (const [p, mode] of [["stage/plugins/one/x.md", 0o600], ["stage/plugins/one", 0o700], ["stage", 0o700]] as const) chmodSync(join(root, p), mode);
+  const list = execFileSync("tar", ["-tv", "--numeric-owner", "-f", "-"], { input: await rootTar(join(root, "stage"), "sailplan") }).toString().trim().split("\n");
+  assert.equal(list.length, 4);
+  for (const line of list) assert.match(line, /^[d-]rwxr-xr-x\s+(0\/0|\d+ 0\s+0)\s.* sailplan\//);
 });
 
 test("a log can be written in a fresh clone, which has no work folder", () => {
