@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { API_HOST, API_KEY, attempt, promptFor, type Attempt } from "./agents.ts";
-import { appendRun, at, checkInputs, instruction, loadCheck, setupHash, taskHash, UserError } from "./config.ts";
-import { installExtras, unavailable } from "./extras.ts";
+import { API_HOST, API_KEY, attempt, NOTHING_LOADED, promptFor, type Attempt } from "./agents.ts";
+import { appendRun, at, checkInputs, instruction, loadCheck, taskHash, UserError } from "./config.ts";
+import { installExtras, runSetupHash, unavailable } from "./extras.ts";
 import { agentPatch, grade, score } from "./grade.ts";
 import { buildImage, Sandbox } from "./sandbox.ts";
 import type { RepoConfig, RunRecord, Setup, SetupsConfig, Task } from "./types.ts";
@@ -29,7 +29,7 @@ export function pending(tasks: readonly Task[], setups: readonly Setup[], repeat
   for (let repeat = 1; repeat <= repeats; repeat++)
     for (const task of tasks)
       for (const setup of setups)
-        if (!unavailable(setup, task, repo) && !finished.has(key(task.repo, task.id, taskHash(task, repo), setup.name, setupHash(setup, config), repeat))) trials.push({ task, setup, repeat });
+        if (!unavailable(setup, task, repo) && !finished.has(key(task.repo, task.id, taskHash(task, repo), setup.name, runSetupHash(setup, config, task, repo), repeat))) trials.push({ task, setup, repeat });
   return trials;
 }
 
@@ -45,6 +45,9 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   const check = loadCheck(task)!;
   const started = new Date();
   const name = `${task.repo}-${task.id}-${setup.name}-${repeat}-${started.toISOString().replace(/[:.]/g, "")}`;
+  // Before anything runs: the record must describe the setup as it was used, even if a
+  // file it reads changes during the run.
+  const filedUnder = runSetupHash(setup, c, task, repo);
   const dir = at("work", "runs", name);
   mkdirSync(dir, { recursive: true });
   const image = await buildImage(task, repo, c.claudeCodeVersion);
@@ -57,14 +60,19 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   let pluginCommit: string | null = null;
   // Once the agent has run, its cost must be recorded whatever happens next.
   try {
-    const extras = await installExtras(box, setup, task, repo);
-    pluginCommit = extras.pluginCommit;
-    const begin = Date.now();
-    a = await execute(box, setup, promptFor(instruction(task)), c, extras.args);
-    durationMs = Date.now() - begin;
-    const missing = notLoaded(setup, a);
-    // The run wasn't the setup it claims to be, so its result says nothing about it.
-    if (missing.length && a.status !== "error") a = { ...a, status: "error", reason: `Claude Code didn't load ${missing.join(", ")}` };
+    const extras = await installExtras(box, setup, task, repo).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+    if (extras instanceof Error) {
+      // A broken run, recorded like any other, so the runs after it still go ahead.
+      a = { status: "error", reason: `couldn't set up ${setup.name}: ${extras.message.slice(0, 200)}`, costUsd: 0, costMeasured: true, turns: null, transcript: "", ...NOTHING_LOADED, skillsUsed: [] };
+    } else {
+      pluginCommit = extras.pluginCommit;
+      const begin = Date.now();
+      a = await execute(box, setup, promptFor(instruction(task)), c, extras.args);
+      durationMs = Date.now() - begin;
+      const missing = notLoaded(setup, a);
+      // The run wasn't the setup it claims to be, so its result says nothing about it.
+      if (missing.length && a.status !== "error") a = { ...a, status: "error", reason: `Claude Code didn't load ${missing.join(", ")}` };
+    }
     writeFileSync(join(dir, "transcript.txt"), redact(a.transcript));
     if (paid) writeFileSync(join(dir, "blocked-hosts.txt"), (await box.blocked()).join("\n") + "\n");
     if (a.status === "finished") {
@@ -82,7 +90,7 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   const record: RunRecord = {
     at: started.toISOString(), repo: task.repo, task: task.id, taskHash: taskHash(task, repo),
     type: task.type, size: task.size, layer: task.layer,
-    setup: setup.name, setupHash: setupHash(setup, c), repeat,
+    setup: setup.name, setupHash: filedUnder, repeat,
     outcome: a.status === "error" ? "error" : "fail", reason: a.reason,
     costUsd: a.costUsd, costMeasured: a.costMeasured, durationMs, turns: a.turns,
     testsPassed: 0, testsTotal: check.failToPass.length + check.passToPass.length,

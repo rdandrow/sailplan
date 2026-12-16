@@ -4,8 +4,8 @@ import { parseArgs } from "node:util";
 import { parse } from "yaml";
 import { backtest } from "./backtest.ts";
 import { guessTraits } from "./classify.ts";
-import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, saveCheck, saveTask, setupHash, taskDir, taskHash, UserError } from "./config.ts";
-import { unavailable } from "./extras.ts";
+import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, saveCheck, saveTask, taskDir, taskHash, UserError } from "./config.ts";
+import { repoFilesProblem, runSetupHash, unavailable } from "./extras.ts";
 import { checkTask } from "./grade.ts";
 import { draftInstruction, mine } from "./mine.ts";
 import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
@@ -83,16 +83,21 @@ function table(rows: string[][]): void {
 // Results that describe the tasks and setups as they are now.
 function evidence(repoName?: string): { cells: Cell[]; stale: number; errors: number } {
   const config = loadSetups();
-  const setups = new Map(config.setups.map((s) => [s.name, setupHash(s, config)]));
-  const current = new Map<string, string | null>();
+  const setups = new Map(config.setups.map((s) => [s.name, s]));
+  // Each run's task and setup as they are now. A setup's hash depends on the task when its
+  // plugins are taken as of the task.
+  const current = new Map<string, { task: string; setup: string | null } | null>();
   const runs = loadRuns().filter((r) => !repoName || r.repo === repoName);
   const kept = runs.filter((r) => {
-    const key = `${r.repo}/${r.task}`;
+    const key = `${r.repo}/${r.task}/${r.setup}`;
     if (!current.has(key)) {
-      try { current.set(key, taskHash(loadTask(r.repo, r.task), loadRepo(r.repo))); }
-      catch (e) { if (!(e instanceof UserError)) throw e; current.set(key, null); }
+      try {
+        const [task, repo, setup] = [loadTask(r.repo, r.task), loadRepo(r.repo), setups.get(r.setup)];
+        current.set(key, { task: taskHash(task, repo), setup: setup ? runSetupHash(setup, config, task, repo) : null });
+      } catch (e) { if (!(e instanceof UserError)) throw e; current.set(key, null); }
     }
-    return current.get(key) === r.taskHash && setups.get(r.setup) === r.setupHash;
+    const now = current.get(key);
+    return now?.task === r.taskHash && now.setup === r.setupHash;
   });
   // The free pipeline check isn't an agent, so it's never a candidate.
   const real = kept.filter((r) => config.setups.find((s) => s.name === r.setup)!.agent !== "command");
@@ -178,6 +183,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     const setups = flags.setup
       ? flags.setup.map((n) => config.setups.find((s) => s.name === n) ?? (() => { throw new UserError(`No setup named ${n}`); })())
       : config.setups.filter((s) => s.enabled);
+    for (const s of setups) { const problem = repoFilesProblem(s, repo); if (problem) throw new UserError(problem); }
     const ready = chosen.filter((t) => { const why = notReady(t, repo); if (why) say(`Skipping ${t.id}: it ${why}`); return !why; });
     for (const t of ready) for (const s of setups) { const why = unavailable(s, t, repo); if (why) say(`Skipping ${t.id} with ${s.name}: ${why}`); }
     const trials = pending(ready, setups, repeats, loadRuns(), config, repo);

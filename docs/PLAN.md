@@ -78,7 +78,10 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    plugins sets its old results aside, and a task older than the kit is skipped with a
    reason (PR 38).
    *Decided:* "as of each task" means the plugin repo's last first-parent commit before
-   the task's base commit was made. The kit setup gets all of the repo's `.claude` files
+   work on the task's PR began: the earliest of its base commit, the commit its branch
+   left from, and its commits' author dates. The base alone can be later than the PR's
+   work (PR 112 was rebased onto it), which would let in kit changes made during the PR.
+   A result is filed under the plugin commit it ran with. The kit setup gets all of the repo's `.claude` files
    except its settings files, which would try to download the kit; every enabled setup
    gets the same settings instead. A run whose setup names plugins that didn't all load
    is recorded as broken, not failed.

@@ -5,9 +5,9 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { at, ROOT, UserError } from "./config.ts";
+import { at, ROOT, setupHash, UserError } from "./config.ts";
 import { exportCommit, overlayTar, type Sandbox } from "./sandbox.ts";
-import type { RepoConfig, Setup, Task } from "./types.ts";
+import type { RepoConfig, Setup, SetupsConfig, Task } from "./types.ts";
 
 // Where the extras go in the sandbox. Root owns it, so the agent can only read it.
 export const EXTRAS_DIR = "/opt/sailplan";
@@ -24,6 +24,27 @@ const git = (dir: string, args: readonly string[]): string | null => {
   }
 };
 
+// When work on the task's PR started, as far as git can tell: the earliest of its base
+// commit, the commit its branch left from, and its own commits' author dates (a rebase
+// keeps those). The base alone isn't enough: it's the main branch just before the merge,
+// which can be days after the PR's work began, and a branch rebased onto it has commits
+// older than it.
+export function startedAt(task: Task, repo: RepoConfig): string {
+  const dates = [git(repo.path, ["show", "-s", "--format=%cI", `${task.base}^{commit}`])];
+  const branch = git(repo.path, ["rev-parse", "--verify", "--quiet", `${task.solution}^2`]);
+  if (branch) {
+    const fork = git(repo.path, ["merge-base", `${task.solution}^1`, branch]);
+    if (fork) dates.push(git(repo.path, ["show", "-s", "--format=%cI", fork]));
+    dates.push(...(git(repo.path, ["log", "--format=%aI", `${task.solution}^1..${branch}`]) ?? "").split("\n"));
+  } else {
+    // A squashed PR: its single commit keeps the author date of the work.
+    dates.push(git(repo.path, ["show", "-s", "--format=%aI", `${task.solution}^{commit}`]));
+  }
+  const known = dates.filter((d): d is string => !!d);
+  if (!dates[0] || known.length === 0) throw new UserError(`${repo.name}: can't read the dates of ${task.id}'s commits`);
+  return known.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
+}
+
 export type PluginCommit = { commit: string } | { skip: string };
 
 // The plugin repo's commit a task runs with, or why the task can't run with this setup.
@@ -34,11 +55,10 @@ export function pluginCommit(s: Setup, task: Task, repo: RepoConfig): PluginComm
   const source = resolve(ROOT, p.repo);
   let commit: string;
   if (p.at === "task") {
-    const when = git(repo.path, ["show", "-s", "--format=%cI", `${task.base}^{commit}`]);
-    if (!when) throw new UserError(`${repo.name}: can't read the date of ${task.id}'s base commit ${task.base.slice(0, 12)}`);
+    const when = startedAt(task, repo);
     const found = git(source, ["rev-list", "-1", "--first-parent", `--before=${when}`, p.branch]);
     if (found === null) throw new UserError(`${s.name}: can't read the history of ${p.branch} in ${p.repo}`);
-    if (found === "") return { skip: `it's older than ${p.repo} (its base commit is from ${when.slice(0, 10)})` };
+    if (found === "") return { skip: `it's older than ${p.repo} (work on it started ${when.slice(0, 10)})` };
     commit = found;
   } else {
     if (git(source, ["cat-file", "-e", `${p.at}^{commit}`]) === null) throw new UserError(`${s.name}: ${p.repo} has no commit ${p.at}`);
@@ -48,6 +68,23 @@ export function pluginCommit(s: Setup, task: Task, repo: RepoConfig): PluginComm
   if (missing.length) return { skip: `${missing.join(", ")} didn't exist yet in ${p.repo} at ${commit.slice(0, 12)}` };
   return { commit };
 }
+
+// The hash a run's result is filed under: the setup's, plus the plugin commit this task
+// resolves to. So a result made with other plugin files never counts as this setup's,
+// even when "as of the task" picks another commit after the plugin repo's history changes.
+export function runSetupHash(s: Setup, c: SetupsConfig, task: Task, repo: RepoConfig): string {
+  const r = pluginCommit(s, task, repo);
+  return r && "commit" in r ? `${setupHash(s, c)}@${r.commit.slice(0, 12)}` : setupHash(s, c);
+}
+
+// Why a setup's repoFiles can't be used with this repo, or null. Checked before any run.
+export function repoFilesProblem(s: Setup, repo: RepoConfig): string | null {
+  const kept = (s.repoFiles ?? []).filter((f) => !repo.strip.includes(f));
+  return kept.length ? `${s.name}: repoFiles ${kept.join(", ")} aren't stripped by ${repo.name}, so the agent already has them` : null;
+}
+
+// The repo's settings files to remove after putting back these paths: only those inside them.
+export const settingsToDrop = (files: readonly string[]) => REPO_SETTINGS.filter((p) => files.some((f) => p === f || p.startsWith(`${f}/`)));
 
 // Why this task can't run with this setup, or null.
 export function unavailable(s: Setup, task: Task, repo: RepoConfig): string | null {
@@ -93,12 +130,13 @@ export async function installExtras(box: Sandbox, s: Setup, task: Task, repo: Re
 
   const files = s.repoFiles ?? [];
   if (files.length) {
-    const kept = files.filter((f) => !repo.strip.includes(f));
-    if (kept.length) throw new UserError(`${s.name}: repoFiles ${kept.join(", ")} aren't stripped by ${repo.name}, so the agent already has them`);
+    const problem = repoFilesProblem(s, repo);
+    if (problem) throw new UserError(problem);
     const tar = await overlayTar(repo, task.base, files);
     if (tar.length) {
+      const drop = settingsToDrop(files);
       // Kept out of git too: the agent sees a clean tree, and can't commit them by mistake.
-      await box.must(`tar -x && rm -f -- ${REPO_SETTINGS.map(quote).join(" ")} && printf '%s\\n' ${files.map((f) => quote(`/${f}`)).join(" ")} >> .git/info/exclude`, { input: tar });
+      await box.must(`tar -x${drop.length ? ` && rm -f -- ${drop.map(quote).join(" ")}` : ""} && printf '%s\\n' ${files.map((f) => quote(`/${f}`)).join(" ")} >> .git/info/exclude`, { input: tar });
     }
   }
   return { args, pluginCommit: commit };

@@ -13,8 +13,9 @@ export type PluginSource = {
   branch: string;    // the history "task" picks from (first-parent)
   dir: string;       // the folder in it with one folder per plugin
   names: string[];   // the plugins to load
-  // "task": as the repo was when the task's base commit was made, so the plugins can't
-  // hold lessons from the task itself. Or a full commit id, the same for every task.
+  // "task": as the repo was when work on the task's PR began (startedAt in extras.ts), so
+  // the plugins can't hold lessons from the task itself. Or a full commit id, the same
+  // for every task.
   at: string;
 };
 
@@ -105,6 +106,7 @@ export type RunRecord = Traits & {
   task: string;
   taskHash: string;
   setup: string;
+  // runSetupHash in extras.ts: the setup's hash, plus the plugin commit when it has plugins.
   setupHash: string;
   repeat: number;
   // "error" is a problem with the run, not the agent's work. It never counts as a failure.

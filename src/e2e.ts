@@ -4,13 +4,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import { API_HOST, claudeCommand, NOTHING_LOADED, readClaude, type Attempt } from "./agents.ts";
+import { API_HOST, API_KEY, claudeCommand, NOTHING_LOADED, readClaude, type Attempt } from "./agents.ts";
 import { loadCheck, loadRepo, loadSetups, loadTask, ROOT } from "./config.ts";
 import { EXTRAS_DIR, installExtras, unavailable } from "./extras.ts";
 import { agentPatch, solutionPatch } from "./grade.ts";
 import { notLoaded, runTrial } from "./runner.ts";
 import { buildImage, Sandbox, writeLog } from "./sandbox.ts";
+import type { Setup } from "./types.ts";
 
+// Free by design: no real key ever reaches a sandbox from here.
+delete process.env[API_KEY];
 const [repoName = "", id = ""] = process.argv.slice(2);
 const repo = loadRepo(repoName);
 const task = loadTask(repoName, id);
@@ -75,6 +78,12 @@ try {
 } finally {
   await kitBox.close();
 }
+
+const unusable: Setup = { name: "e2e-unusable", agent: "claude-code", model: "none", enabled: true, repoFiles: ["app"] };
+const broken = await runTrial({ task, setup: unusable, repeat: 1 }, repo, config, async () => { throw new Error("the agent must not start"); });
+assert.deepEqual([broken.outcome, broken.costUsd], ["error", 0]);
+assert.match(broken.reason, /couldn't set up e2e-unusable: e2e-unusable: repoFiles app aren't stripped/);
+ok("a setup that can't be put in place is a broken run, so the runs after it still go ahead");
 
 const nothing = await trial(async () => {});
 assert.deepEqual([nothing.outcome, nothing.reason], ["fail", "changed nothing"]);

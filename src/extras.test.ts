@@ -12,17 +12,20 @@ process.env["SAILPLAN_ROOT"] = root;
 after(() => rmSync(root, { recursive: true, force: true }));
 const put = (path: string, text: string) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
 
-const { repo: baseRepo, setups, task: baseTask } = await import("./fixtures.ts");
+const { record, repo: baseRepo, setups, task: baseTask } = await import("./fixtures.ts");
 const config = await import("./config.ts");
-const { pluginCommit, unavailable } = await import("./extras.ts");
+const { pluginCommit, repoFilesProblem, runSetupHash, settingsToDrop, startedAt, unavailable } = await import("./extras.ts");
 const { readLoaded, claudeCommand } = await import("./agents.ts");
 const { notLoaded, pending } = await import("./runner.ts");
 
-// A commit at a fixed time, so "as of the task" has dates to compare.
-function commit(dir: string, when: string, files: Record<string, string>): string {
+// Git at fixed times, so "as of the task" has dates to compare. authored: a commit made
+// earlier and rebased, or squashed, later.
+const gitAt = (dir: string, when: string, authored = when) => (...args: string[]) =>
+  execFileSync("git", ["-C", join(root, dir), "-c", "user.name=t", "-c", "user.email=t@localhost", ...args],
+    { env: { ...process.env, GIT_AUTHOR_DATE: authored, GIT_COMMITTER_DATE: when }, stdio: "pipe" }).toString().trim();
+function commit(dir: string, when: string, files: Record<string, string>, authored = when): string {
   for (const [f, text] of Object.entries(files)) put(join(dir, f), text);
-  const env = { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when };
-  const git = (...args: string[]) => execFileSync("git", ["-C", join(root, dir), "-c", "user.name=t", "-c", "user.email=t@localhost", ...args], { env, stdio: "pipe" }).toString().trim();
+  const git = gitAt(dir, when, authored);
   git("add", "-A");
   git("commit", "-qm", `at ${when}`);
   return git("rev-parse", "HEAD");
@@ -50,8 +53,27 @@ test("plugins are taken as they were when the task's base commit was made", () =
   assert.equal(pluginCommit(plain, taskAt(appNew), repo), null);
 });
 
+// PR work that began before its base: a branch rebased onto main, merged; then a squash.
+gitAt("app", "2026-01-05T13:00:00Z")("switch", "-qc", "rebased");
+commit("app", "2026-01-05T13:00:00Z", { "b.txt": "1" }, "2026-01-03T18:00:00Z");
+gitAt("app", "2026-01-06T12:00:00Z")("switch", "-q", "main");
+gitAt("app", "2026-01-06T12:00:00Z")("merge", "-q", "--no-ff", "rebased", "-m", "Merge pull request #7 from someone/rebased");
+const merged = gitAt("app", "2026-01-06T12:00:00Z")("rev-parse", "HEAD");
+const squashed = commit("app", "2026-01-07T12:00:00Z", { "c.txt": "1" }, "2026-01-03T19:00:00Z");
+
+test("the plugins are as they were when work on the PR began, not when it merged", () => {
+  // The base (appNew, Jan 5) is after kitSecond (Jan 4), but the PR's commit was written on Jan 3.
+  const pr = { ...baseTask, base: appNew, solution: merged };
+  assert.equal(startedAt(pr, repo), "2026-01-03T18:00:00Z");
+  assert.deepEqual(pluginCommit(kitSetup(["one"]), pr, repo), { commit: kitFirst });
+  const squash = { ...baseTask, base: merged, solution: squashed };
+  assert.equal(startedAt(squash, repo), "2026-01-03T19:00:00Z");
+  assert.deepEqual(pluginCommit(kitSetup(["one"]), squash, repo), { commit: kitFirst });
+  assert.equal(startedAt(taskAt(appNew), repo).slice(0, 10), "2026-01-05");
+});
+
 test("a task older than the plugins, or than one of them, is skipped with the reason", () => {
-  assert.match(unavailable(kitSetup(["one"]), taskAt(appOld), repo)!, /older than kit \(its base commit is from 2026-01-01\)/);
+  assert.match(unavailable(kitSetup(["one"]), taskAt(appOld), repo)!, /older than kit \(work on it started 2026-01-01\)/);
   assert.match(unavailable(kitSetup(["one", "two"]), taskAt(appMiddle), repo)!, /two didn't exist yet in kit at /);
   assert.equal(unavailable(kitSetup(["one", "two"]), taskAt(appNew), repo), null);
   // A fixed commit is the same for every task, whatever its age.
@@ -63,6 +85,25 @@ test("a task older than the plugins, or than one of them, is skipped with the re
 test("a skipped task isn't planned for that setup, but still is for the others", () => {
   const trials = pending([taskAt(appOld), taskAt(appNew)], [plain, kitSetup(["one"])], 1, [], setups, repo);
   assert.deepEqual(trials.map((t) => `${t.task.base === appOld ? "old" : "new"} ${t.setup.name}`), ["old plain", "new plain", "new kit"]);
+});
+
+test("a result is filed under the plugin commit it ran with", () => {
+  const s = kitSetup(["one"]);
+  assert.equal(runSetupHash(s, setups, taskAt(appMiddle), repo), `${config.setupHash(s, setups)}@${kitFirst.slice(0, 12)}`);
+  assert.equal(runSetupHash(s, setups, taskAt(appNew), repo), `${config.setupHash(s, setups)}@${kitSecond.slice(0, 12)}`);
+  assert.equal(runSetupHash(plain, setups, taskAt(appNew), repo), config.setupHash(plain, setups));
+  // Filed under another plugin commit, a result doesn't count, and the task runs again.
+  const other = record({ task: baseTask.id, taskHash: config.taskHash(taskAt(appMiddle), repo), setup: "kit", setupHash: `${config.setupHash(s, setups)}@${kitSecond.slice(0, 12)}` });
+  assert.equal(pending([taskAt(appMiddle)], [s], 1, [other], setups, repo).length, 1);
+  assert.equal(pending([taskAt(appMiddle)], [s], 1, [{ ...other, setupHash: runSetupHash(s, setups, taskAt(appMiddle), repo) }], setups, repo).length, 0);
+});
+
+test("repoFiles must be stripped paths, and only settings inside them are removed", () => {
+  assert.equal(repoFilesProblem({ ...plain, repoFiles: [".claude"] }, repo), null);
+  assert.match(repoFilesProblem({ ...plain, repoFiles: ["src"] }, repo)!, /repoFiles src aren't stripped by app/);
+  assert.deepEqual(settingsToDrop([".claude"]), [".claude/settings.json", ".claude/settings.local.json"]);
+  assert.deepEqual(settingsToDrop([".claude/skills", "docs"]), []);
+  assert.deepEqual(settingsToDrop([".claude/settings.json"]), [".claude/settings.json"]);
 });
 
 test("a change to a setup's plugins, settings or instructions sets its old results aside", () => {

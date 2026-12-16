@@ -10,7 +10,9 @@ the comparison is about, and only while the setup is unchanged.
    model, effort, command, `plugins`, the *text* of the `instructions` file, `settings`
    and `repoFiles`, plus `claudeCodeVersion`, `perRunCapUsd` and `timeoutMinutes`. Change
    any of it and that setup's old results no longer count; the last three set aside
-   every Claude Code setup's. Say which in the PR.
+   every Claude Code setup's. A setup with plugins files each result under the plugin
+   commit too (`runSetupHash` in `src/extras.ts`), so with `at: task` a change to the
+   plugin repo's history sets aside only the tasks whose commit moved. Say which in the PR.
 2. **Change one thing between compared setups.** Setups meant to be compared (plan
    decision 3: `sonnet` and `sonnet-kit`) share model, effort and `settings`. List every
    remaining difference in the PR, and make sure it's the one being measured.
