@@ -14,13 +14,14 @@ the comparison is about, and only while the setup is unchanged.
    commit too (`runSetupHash` in `src/extras.ts`), so with `at: task` a change to the
    plugin repo's history sets aside only the tasks whose commit moved. Say which in the PR.
 2. **Change one thing between compared setups.** Setups meant to be compared (plan
-   decision 3: `sonnet` and `sonnet-kit`) share model, effort and `settings`. List every
+   decision 3: `sonnet` and `sonnet-kit`) share model, effort, `settings` and `repoFiles`. List every
    remaining difference in the PR, and make sure it's the one being measured.
 3. **Plugins as of each task.** The kit comparison uses `at: task` (decision 1). A fixed
    commit is only for a deliberate "today's kit" setup, named so.
 4. **Read the plan, spend nothing.** `npm run -s sailplan -- run --repo rd-blog` (never
-   with `--yes`) prints each task skipped for each setup, with the reason, and the worst
-   case cost. Put the new worst case in the PR when it changes.
+   with `--yes`) prints each task skipped for each setup, with the reason, the plugin
+   commit each other task gets, and the worst case cost. If it warns that a commit is the
+   newest in the local clone, pull that repo and look again. Put the new worst case in the PR when it changes.
 5. **Prove it loads.** A change to `plugins`, `instructions`, `settings` or `repoFiles`
    also passes `npm run e2e`, which starts Claude Code with the first setup that has
    plugins and a key the API refuses.

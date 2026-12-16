@@ -9,7 +9,7 @@ helps one, and the results then measure the instruction, not the setups.
 1. **Pick a candidate.** `npm run -s sailplan -- mine --repo <repo>` lists merged PRs that
    changed code and tests, and why each other one was left out. Prefer PRs newer than
    the kit when the kit comparison needs tasks: `run` skips a task older than a setup's
-   plugins (plan decision 1).
+   plugins (plan decision 1), and a PR merged as one commit (squashed).
 2. **Add it.** `npm run -s sailplan -- add --repo <repo> --pr <n>` writes `task.yaml` and a
    draft `instruction.md` from the PR's description (needs `gh`). The draft describes the
    solution. It must be rewritten before any agent sees it.

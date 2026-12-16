@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { at, checkInputs } from "./config.ts";
@@ -147,6 +147,7 @@ export class Sandbox {
 }
 
 export function writeLog(name: string, text: string): string {
+  mkdirSync(at("work", "logs"), { recursive: true });
   const path = at("work", "logs", name);
   writeFileSync(path, text);
   return path;

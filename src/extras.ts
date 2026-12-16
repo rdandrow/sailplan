@@ -28,21 +28,21 @@ const git = (dir: string, args: readonly string[]): string | null => {
 // commit, the commit its branch left from, and its own commits' author dates (a rebase
 // keeps those). The base alone isn't enough: it's the main branch just before the merge,
 // which can be days after the PR's work began, and a branch rebased onto it has commits
-// older than it.
-export function startedAt(task: Task, repo: RepoConfig): string {
-  const dates = [git(repo.path, ["show", "-s", "--format=%cI", `${task.base}^{commit}`])];
-  const branch = git(repo.path, ["rev-parse", "--verify", "--quiet", `${task.solution}^2`]);
-  if (branch) {
-    const fork = git(repo.path, ["merge-base", `${task.solution}^1`, branch]);
-    if (fork) dates.push(git(repo.path, ["show", "-s", "--format=%cI", fork]));
-    dates.push(...(git(repo.path, ["log", "--format=%aI", `${task.solution}^1..${branch}`]) ?? "").split("\n"));
-  } else {
-    // A squashed PR: its single commit keeps the author date of the work.
-    dates.push(git(repo.path, ["show", "-s", "--format=%aI", `${task.solution}^{commit}`]));
-  }
-  const known = dates.filter((d): d is string => !!d);
-  if (!dates[0] || known.length === 0) throw new UserError(`${repo.name}: can't read the dates of ${task.id}'s commits`);
-  return known.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
+// older than it. Null when git can't tell: a PR merged as one commit (GitHub's squash
+// button) has only the time it was merged.
+export function startedAt(task: Task, repo: RepoConfig): string | null {
+  const base = git(repo.path, ["show", "-s", "--format=%cI", `${task.base}^{commit}`]);
+  const parents = git(repo.path, ["show", "-s", "--format=%P", `${task.solution}^{commit}`]);
+  if (!base || parents === null) throw new UserError(`${repo.name}: can't read ${task.id}'s commits in ${repo.path}`);
+  const [main, branch] = parents.split(" ");
+  if (!main || !branch) return null;
+  const fork = git(repo.path, ["merge-base", main, branch]);
+  const authored = git(repo.path, ["log", "--format=%aI", `${main}..${branch}`]);
+  // Without these the base would be used alone, and it can be too late.
+  if (!fork || authored === null) throw new UserError(`${repo.name}: can't read the history of ${task.id}'s branch in ${repo.path}`);
+  return [base, git(repo.path, ["show", "-s", "--format=%cI", fork]), ...authored.split("\n")]
+    .filter((d): d is string => !!d)
+    .reduce((x, y) => (Date.parse(y) < Date.parse(x) ? y : x));
 }
 
 export type PluginCommit = { commit: string } | { skip: string };
@@ -56,6 +56,7 @@ export function pluginCommit(s: Setup, task: Task, repo: RepoConfig): PluginComm
   let commit: string;
   if (p.at === "task") {
     const when = startedAt(task, repo);
+    if (when === null) return { skip: `it was merged as one commit, so git can't tell when work on it began, or which ${p.repo} it should get` };
     const found = git(source, ["rev-list", "-1", "--first-parent", `--before=${when}`, p.branch]);
     if (found === null) throw new UserError(`${s.name}: can't read the history of ${p.branch} in ${p.repo}`);
     if (found === "") return { skip: `it's older than ${p.repo} (work on it started ${when.slice(0, 10)})` };
@@ -75,6 +76,28 @@ export function pluginCommit(s: Setup, task: Task, repo: RepoConfig): PluginComm
 export function runSetupHash(s: Setup, c: SetupsConfig, task: Task, repo: RepoConfig): string {
   const r = pluginCommit(s, task, repo);
   return r && "commit" in r ? `${setupHash(s, c)}@${r.commit.slice(0, 12)}` : setupHash(s, c);
+}
+
+// Whether a stored result still describes this setup. "unchecked": its plugin commit can't
+// be looked up here (a clone is missing), but nothing else about the setup has changed.
+export function resultState(storedHash: string, s: Setup, c: SetupsConfig, task: Task, repo: RepoConfig): "current" | "stale" | "unchecked" {
+  try {
+    return storedHash === runSetupHash(s, c, task, repo) ? "current" : "stale";
+  } catch (e) {
+    if (!(e instanceof UserError)) throw e;
+    return storedHash.startsWith(`${setupHash(s, c)}@`) ? "unchecked" : "stale";
+  }
+}
+
+// The plugin commit a run would use, for the plan shown before paying. A pick that is the
+// newest commit in the local clone may only mean that the clone hasn't been pulled.
+export function pluginNote(s: Setup, task: Task, repo: RepoConfig): string | null {
+  const r = pluginCommit(s, task, repo);
+  if (!s.plugins || !r || "skip" in r) return null;
+  const source = resolve(ROOT, s.plugins.repo);
+  const date = git(source, ["show", "-s", "--format=%cs", r.commit]);
+  const newest = s.plugins.at === "task" && git(source, ["rev-parse", `${s.plugins.branch}^{commit}`]) === r.commit;
+  return `${s.plugins.repo} at ${r.commit.slice(0, 12)} (${date})${newest ? `. WARNING: that's the newest commit in this clone, so pull ${s.plugins.branch} there first in case a later one should be used` : ""}`;
 }
 
 // Why a setup's repoFiles can't be used with this repo, or null. Checked before any run.

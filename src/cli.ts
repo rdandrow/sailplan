@@ -5,7 +5,7 @@ import { parse } from "yaml";
 import { backtest } from "./backtest.ts";
 import { guessTraits } from "./classify.ts";
 import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, saveCheck, saveTask, taskDir, taskHash, UserError } from "./config.ts";
-import { repoFilesProblem, runSetupHash, unavailable } from "./extras.ts";
+import { pluginNote, repoFilesProblem, resultState, unavailable } from "./extras.ts";
 import { checkTask } from "./grade.ts";
 import { draftInstruction, mine } from "./mine.ts";
 import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
@@ -81,27 +81,35 @@ function table(rows: string[][]): void {
 }
 
 // Results that describe the tasks and setups as they are now.
-function evidence(repoName?: string): { cells: Cell[]; stale: number; errors: number } {
+function evidence(repoName?: string): { cells: Cell[]; stale: number; errors: number; unchecked: number } {
   const config = loadSetups();
   const setups = new Map(config.setups.map((s) => [s.name, s]));
-  // Each run's task and setup as they are now. A setup's hash depends on the task when its
-  // plugins are taken as of the task.
-  const current = new Map<string, { task: string; setup: string | null } | null>();
+  // Each run's state, worked out once for each task, setup and stored hash.
+  const states = new Map<string, "current" | "stale" | "unchecked">();
+  let unchecked = 0;
   const runs = loadRuns().filter((r) => !repoName || r.repo === repoName);
   const kept = runs.filter((r) => {
-    const key = `${r.repo}/${r.task}/${r.setup}`;
-    if (!current.has(key)) {
+    const key = [r.repo, r.task, r.taskHash, r.setup, r.setupHash].join("|");
+    let state = states.get(key);
+    if (!state) {
+      state = "stale";
+      const setup = setups.get(r.setup);
       try {
-        const [task, repo, setup] = [loadTask(r.repo, r.task), loadRepo(r.repo), setups.get(r.setup)];
-        current.set(key, { task: taskHash(task, repo), setup: setup ? runSetupHash(setup, config, task, repo) : null });
-      } catch (e) { if (!(e instanceof UserError)) throw e; current.set(key, null); }
+        const [task, repo] = [loadTask(r.repo, r.task), loadRepo(r.repo)];
+        if (setup && taskHash(task, repo) === r.taskHash) state = resultState(r.setupHash, setup, config, task, repo);
+      } catch (e) { if (!(e instanceof UserError)) throw e; /* the task or repo config is gone */ }
+      states.set(key, state);
     }
-    const now = current.get(key);
-    return now?.task === r.taskHash && now.setup === r.setupHash;
+    if (state === "unchecked") unchecked++;
+    return state !== "stale";
   });
   // The free pipeline check isn't an agent, so it's never a candidate.
   const real = kept.filter((r) => config.setups.find((s) => s.name === r.setup)!.agent !== "command");
-  return { cells: toCells(real), stale: runs.length - kept.length, errors: real.filter((r) => r.outcome === "error").length };
+  return { cells: toCells(real), stale: runs.length - kept.length, errors: real.filter((r) => r.outcome === "error").length, unchecked };
+}
+
+function noteUnchecked(n: number): void {
+  if (n) say(`\n${n} results counted without checking their plugin commit: the plugin repo or the target repo isn't cloned here, or can't be read.`);
 }
 
 const policy = () => { const c = loadSetups(); return { marginPoints: c.marginPoints, minTasks: c.minTasks, default: c.default }; };
@@ -121,7 +129,9 @@ function show(r: Recommendation): void {
   if (r.table.length) {
     say();
     table([["setup", "solved", "cost per task", "cost per solved task"], ...r.table.map((s) => [s.setup, `${s.passed}/${s.tasks}`, usd(s.costPerTask), usd(s.costPerSolved)])]);
+    if (new Set(r.table.map((s) => s.tasks)).size > 1) say(`\n  Each row covers the tasks that setup shares with ${r.setup}, so compare the other rows only with it.`);
   }
+  if (r.leftOut.length) say(`\n  Not compared: ${r.leftOut.join(", ")} (too few tasks in common with the others).`);
 }
 
 const commands: Record<string, () => Promise<void> | void> = {
@@ -186,6 +196,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     for (const s of setups) { const problem = repoFilesProblem(s, repo); if (problem) throw new UserError(problem); }
     const ready = chosen.filter((t) => { const why = notReady(t, repo); if (why) say(`Skipping ${t.id}: it ${why}`); return !why; });
     for (const t of ready) for (const s of setups) { const why = unavailable(s, t, repo); if (why) say(`Skipping ${t.id} with ${s.name}: ${why}`); }
+    for (const t of ready) for (const s of setups) { const note = pluginNote(s, t, repo); if (note) say(`${t.id} with ${s.name}: ${note}`); }
     const trials = pending(ready, setups, repeats, loadRuns(), config, repo);
     if (trials.length === 0) return say("Nothing to run.");
     const worst = worstCase(trials, config);
@@ -203,12 +214,13 @@ const commands: Record<string, () => Promise<void> | void> = {
     if (!text && !(flags.type && flags.size && flags.layer)) throw new UserError('Describe the task, for example: recommend "fix the login redirect"');
     if (flags.repo) loadRepo(flags.repo);
     const { traits, because } = traitsFor(text, flags, "--");
-    const { cells, stale } = evidence();
+    const { cells, stale, unchecked } = evidence();
     const r = recommend(cells, { ...traits, ...(flags.repo ? { repo: flags.repo } : {}) }, policy());
-    if (flags.json) return say(JSON.stringify({ traits, because, staleRuns: stale, ...r }, null, 2));
+    if (flags.json) return say(JSON.stringify({ traits, because, staleRuns: stale, uncheckedRuns: unchecked, ...r }, null, 2));
     show(r);
     say(`\n  Read as: ${because.join("; ")}`);
     if (stale) say(`  ${stale} older runs left out: their task or setup has changed since.`);
+    noteUnchecked(unchecked);
   },
 
   plan() {
@@ -217,7 +229,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     const doc = parse(readFileSync(file, "utf8")) as { features?: unknown } | null;
     if (!Array.isArray(doc?.features) || doc.features.length === 0) throw new UserError(`${file} needs a list called features`);
     if (flags.repo) loadRepo(flags.repo);
-    const { cells } = evidence();
+    const { cells, unchecked } = evidence();
     let total = 0, unknown = 0;
     const rows = doc.features.map((f: unknown, i) => {
       const item = typeof f === "string" ? { name: f } : (f as Record<string, unknown> | null);
@@ -231,22 +243,27 @@ const commands: Record<string, () => Promise<void> | void> = {
     table([["feature", "read as", "use", "verdict", "cost per try"], ...rows]);
     say(`\n${unknown === rows.length ? "No cost estimate: there are no results to base one on." : `About ${usd(total)} for one try at each${unknown ? `, not counting ${unknown} with no evidence` : ""}.`}`);
     if (!flags.repo) say("A new project has no history of its own, so any evidence here comes from other repos.");
+    noteUnchecked(unchecked);
   },
 
   results() {
-    const { cells, stale, errors } = evidence(flags.repo);
+    const { cells, stale, errors, unchecked } = evidence(flags.repo);
     if (cells.length === 0) return say("No results yet. Use run.");
     const rows = [...Map.groupBy(cells, (c) => c.setup)].flatMap(([s, cs]) => summarize([s], new Map(cs.map((c) => [`${c.repo}/${c.task}`, new Map([[s, c]])]))));
     table([["setup", "solved", "cost per task", "cost per solved task"], ...rows.map((s) => [s.setup, `${s.passed}/${s.tasks}`, usd(s.costPerTask), usd(s.costPerSolved)])]);
     if (new Set(rows.map((r) => r.tasks)).size > 1) say("\nThe setups haven't all tried the same tasks, so don't compare these rows directly.");
     if (errors || stale) say(`\nLeft out: ${errors} broken runs, ${stale} from older versions of a task or setup.`);
+    noteUnchecked(unchecked);
   },
 
   backtest() {
-    const b = backtest(evidence(flags.repo).cells, policy());
+    const { cells, unchecked } = evidence(flags.repo);
+    const b = backtest(cells, policy());
     if (b.tasks) table([["strategy", "solved", "cost per task"], ...b.strategies.map((s) => [s.name, `${s.passed}/${s.tasks}`, usd(s.costPerTask)])]);
     if (b.abstained) say(`\nNo evidence for ${b.abstained} of ${b.tasks} tasks, so the default was used.`);
     say(`${b.tasks ? "\n" : ""}${b.verdict}`);
+    if (b.strategies.some((s) => s.tasks !== b.tasks)) say("\nSome setups haven't tried every task, so compare only rows with the same number of tasks.");
+    noteUnchecked(unchecked);
   },
 
   simulate() {

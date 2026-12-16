@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -14,9 +14,10 @@ const put = (path: string, text: string) => { mkdirSync(dirname(join(root, path)
 
 const { record, repo: baseRepo, setups, task: baseTask } = await import("./fixtures.ts");
 const config = await import("./config.ts");
-const { pluginCommit, repoFilesProblem, runSetupHash, settingsToDrop, startedAt, unavailable } = await import("./extras.ts");
+const { pluginCommit, pluginNote, repoFilesProblem, resultState, runSetupHash, settingsToDrop, startedAt, unavailable } = await import("./extras.ts");
 const { readLoaded, claudeCommand } = await import("./agents.ts");
 const { notLoaded, pending } = await import("./runner.ts");
+const { writeLog } = await import("./sandbox.ts");
 
 // Git at fixed times, so "as of the task" has dates to compare. authored: a commit made
 // earlier and rebased, or squashed, later.
@@ -42,7 +43,12 @@ const appNew = commit("app", "2026-01-05T12:00:00Z", { "a.txt": "3" });
 const repo = { ...baseRepo, path: join(root, "app") };
 put("config/repos/app.Dockerfile", "FROM scratch\n");
 config.saveTask(baseTask, "Do it\n");
-const taskAt = (base: string) => ({ ...baseTask, base });
+// A PR whose work was all done after its base, merged with a merge commit.
+const taskAt = (base: string) => {
+  const git = gitAt("app", "2026-01-20T12:00:00Z");
+  const work = git("commit-tree", `${base}^{tree}`, "-p", base, "-m", "work");
+  return { ...baseTask, base, solution: git("commit-tree", `${base}^{tree}`, "-p", base, "-p", work, "-m", "Merge pull request #1 from someone/work") };
+};
 const plain: Setup = { name: "plain", agent: "claude-code", model: "m", enabled: true };
 const kitSetup = (names: string[], at = "task"): Setup =>
   ({ name: "kit", agent: "claude-code", model: "m", enabled: true, plugins: { repo: "kit", branch: "main", dir: "plugins", names, at } });
@@ -53,23 +59,61 @@ test("plugins are taken as they were when the task's base commit was made", () =
   assert.equal(pluginCommit(plain, taskAt(appNew), repo), null);
 });
 
-// PR work that began before its base: a branch rebased onto main, merged; then a squash.
+// PR work that began before its base: a branch rebased onto main, merged; then a squash,
+// dated as GitHub dates one: both dates are when it was merged.
 gitAt("app", "2026-01-05T13:00:00Z")("switch", "-qc", "rebased");
 commit("app", "2026-01-05T13:00:00Z", { "b.txt": "1" }, "2026-01-03T18:00:00Z");
 gitAt("app", "2026-01-06T12:00:00Z")("switch", "-q", "main");
 gitAt("app", "2026-01-06T12:00:00Z")("merge", "-q", "--no-ff", "rebased", "-m", "Merge pull request #7 from someone/rebased");
 const merged = gitAt("app", "2026-01-06T12:00:00Z")("rev-parse", "HEAD");
-const squashed = commit("app", "2026-01-07T12:00:00Z", { "c.txt": "1" }, "2026-01-03T19:00:00Z");
+const squashed = commit("app", "2026-01-07T12:00:00Z", { "c.txt": "1" });
 
 test("the plugins are as they were when work on the PR began, not when it merged", () => {
   // The base (appNew, Jan 5) is after kitSecond (Jan 4), but the PR's commit was written on Jan 3.
   const pr = { ...baseTask, base: appNew, solution: merged };
   assert.equal(startedAt(pr, repo), "2026-01-03T18:00:00Z");
   assert.deepEqual(pluginCommit(kitSetup(["one"]), pr, repo), { commit: kitFirst });
+  assert.equal(startedAt(taskAt(appNew), repo)!.slice(0, 10), "2026-01-05");
+});
+
+test("a squashed PR is skipped for plugins as of the task: git can't say when its work began", () => {
   const squash = { ...baseTask, base: merged, solution: squashed };
-  assert.equal(startedAt(squash, repo), "2026-01-03T19:00:00Z");
-  assert.deepEqual(pluginCommit(kitSetup(["one"]), squash, repo), { commit: kitFirst });
-  assert.equal(startedAt(taskAt(appNew), repo).slice(0, 10), "2026-01-05");
+  assert.equal(startedAt(squash, repo), null);
+  assert.match(unavailable(kitSetup(["one"]), squash, repo)!, /merged as one commit/);
+  // Nothing depends on the date with a fixed commit, or with no plugins.
+  assert.equal(unavailable(kitSetup(["one"], kitFirst), squash, repo), null);
+  assert.equal(unavailable(plain, squash, repo), null);
+});
+
+test("a result whose plugin commit can't be looked up is kept as unchecked, not called out of date", () => {
+  const s = kitSetup(["one"]);
+  const t = taskAt(appMiddle);
+  const filed = runSetupHash(s, setups, t, repo);
+  assert.equal(resultState(filed, s, setups, t, repo), "current");
+  assert.equal(resultState(`${config.setupHash(s, setups)}@${kitSecond.slice(0, 12)}`, s, setups, t, repo), "stale");
+  // The target repo's clone is missing, then the plugin repo's.
+  const gone = { ...repo, path: join(root, "missing") };
+  assert.equal(resultState(filed, s, setups, t, gone), "unchecked");
+  const lost = { ...s, plugins: { ...s.plugins!, repo: "missing" } };
+  assert.equal(resultState(`${config.setupHash(lost, setups)}@${kitFirst.slice(0, 12)}`, lost, setups, t, repo), "unchecked");
+  // Still out of date when the setup itself changed, and no clone is needed without plugins.
+  assert.equal(resultState(filed, { ...s, model: "other" }, setups, t, gone), "stale");
+  assert.equal(resultState(config.setupHash(plain, setups), plain, setups, t, gone), "current");
+});
+
+test("the plan names each task's plugin commit, and warns when the clone may be out of date", () => {
+  const s = kitSetup(["one"]);
+  const old = pluginNote(s, taskAt(appMiddle), repo)!;
+  assert.match(old, new RegExp(`^kit at ${kitFirst.slice(0, 12)} \\(2026-01-02\\)$`));
+  assert.match(pluginNote(s, taskAt(appNew), repo)!, /WARNING: that's the newest commit in this clone/);
+  assert.doesNotMatch(pluginNote(kitSetup(["one"], kitSecond), taskAt(appNew), repo)!, /WARNING/);
+  assert.equal(pluginNote(s, taskAt(appOld), repo), null);
+  assert.equal(pluginNote(plain, taskAt(appNew), repo), null);
+});
+
+test("a log can be written in a fresh clone, which has no work folder", () => {
+  rmSync(join(root, "work"), { recursive: true, force: true });
+  assert.equal(readFileSync(writeLog("x.log", "hi"), "utf8"), "hi");
 });
 
 test("a task older than the plugins, or than one of them, is skipped with the reason", () => {

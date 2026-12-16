@@ -120,6 +120,9 @@ export async function runAll(
   say: (s: string) => void, one: typeof runTrial = runTrial, save: typeof appendRun = appendRun,
 ): Promise<{ spent: number; ran: number; stopped: string | null }> {
   let spent = 0, ran = 0, errors = 0;
+  // Counted for each setup too: setups take turns, so one that always breaks would
+  // otherwise be hidden by the good runs of the others, and go on being paid for.
+  const errorsOf = new Map<string, number>();
   for (const t of trials) {
     const next = t.setup.agent === "claude-code" ? c.perRunCapUsd : 0;
     if (spent + next > maxUsd) return { spent, ran, stopped: `the next run could pass the $${maxUsd} limit` };
@@ -129,8 +132,11 @@ export async function runAll(
     ran++;
     spent += r.costUsd;
     say(`  ${r.outcome}: ${r.reason} ($${r.costUsd.toFixed(2)}${r.costMeasured ? "" : ", assumed"}, ${(r.durationMs / 60_000).toFixed(1)} min)`);
-    errors = r.outcome === "error" ? errors + 1 : 0;
-    if (errors === 3) return { spent, ran, stopped: "three runs in a row broke, so something is wrong with the setup" };
+    const broke = r.outcome === "error";
+    errors = broke ? errors + 1 : 0;
+    errorsOf.set(t.setup.name, broke ? (errorsOf.get(t.setup.name) ?? 0) + 1 : 0);
+    if (errorsOf.get(t.setup.name) === 3) return { spent, ran, stopped: `three runs in a row with ${t.setup.name} broke, so something is wrong with that setup` };
+    if (errors === 3) return { spent, ran, stopped: "three runs in a row broke, so something is wrong" };
   }
   return { spent, ran, stopped: null };
 }
