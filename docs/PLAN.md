@@ -3,8 +3,8 @@
 *A sail plan is the set of sails a ship carries, changed to suit the wind. Sailplan does the
 same for coding agents: it picks the setup that suits the task.*
 
-Status: **step 0 done** (2026-12-15); steps 1 to 7 aren't done. Nothing here starts, and
-no model is called, until the owner says so.
+Status: **steps 0 to 2 done** (2026-12-16); steps 3 to 7 aren't done. Nothing here starts,
+and no model is called, until the owner says so.
 
 ## The question
 
@@ -40,16 +40,17 @@ clear, correcting for many comparisons, and running as a check on PRs.
 ## What exists
 
 Mining, checking, the sandbox, grading, `recommend`, `plan`, `backtest` and `simulate`.
-Seven tasks pass their checks, and five have a finished instruction: PRs 38, 107, 112, 113
-and 126. No real agent has run.
+Setups can load plugins, instructions, settings and the repo's own `.claude` files, and
+`sonnet-kit` is set up as decisions 1 and 3 describe. Seven tasks pass their checks, and
+five have a finished instruction: PRs 38, 107, 112, 113 and 126. No real agent has run.
 
 ## Decisions
 
 | # | Decision | Why |
 |---|---|---|
-| 1 | Test the kit **as it was just before each PR** started from its base commit | The kit's lessons come from real work, probably including these PRs. Today's kit could hold hints |
+| 1 | Test the kit **as it was just before work on each PR began** (step 2 says how that's found) | The kit's lessons come from real work, probably including these PRs. Today's kit could hold hints |
 | 2 | **Calibrate first**: one task, three setups, $10 cap for each run, $30 at most. Then one cap for every setup | Hitting the cap counts as a failure, and the kit does more work in each run |
-| 3 | The kit setup is **Sonnet plus all five plugins**, compared with plain Sonnet | It's what `rd-blog` uses, and only the kit differs |
+| 3 | The kit setup is **Sonnet plus all five plugins**, compared with plain Sonnet | It's what `rd-blog` uses, and only the kit differs: every enabled setup gets the repo's own `.claude` files (decided 2026-12-16) |
 | 4 | Pay for runs with the **monthly API credits** in the owner's Claude Ultra plan, through an API key | $200 a month covers the pilot's $140 ceiling and leaves the plan's weekly usage alone |
 | 5 | Quality checks are shown beside the pass rate and **don't change the pick** | Nobody has shown yet that they predict anything |
 | 6 | The name is **Sailplan**: one word, and `sailplan` for the repo, package and command | It describes picking a setup to suit the conditions. Free on npm and PyPI on 2026-12-15. A company called SailPlan makes software for shipping fleets. Trademarks weren't checked. Loadline was dropped because it sounds like load testing |
@@ -63,16 +64,29 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    labels to `sailplan`; add the usual project files (license, `CLAUDE.md`, checks, hooks,
    CI); then make one initial commit. Creating the GitHub repo needs the owner's go-ahead.
    *Done when* `scripts/check.sh` and the end-to-end test pass, and no old name is left.
-1. **Prove the kit loads in the sandbox.** Start Claude Code with an invalid key and read
-   its startup message.
+1. **Prove the kit loads in the sandbox.** *Done 2026-12-16.* Start Claude Code with an
+   invalid key and read its startup message.
    *Done when* that message lists the five plugins and their skills. *If it can't*, stop
    and rethink the kit comparison before building more.
-2. **Setups with skills and instructions.** A setup can name plugins from a local repo (at
+   *Found:* Claude Code 2.1.345 loads each plugin with `--plugin-dir`, and its first
+   `stream-json` line (`init`) lists the plugins, all 17 kit skills and the kit's 3 agents.
+   The API refuses the key, so nothing is spent. `npm run e2e` repeats this check.
+2. **Setups with skills and instructions.** *Done 2026-12-16.* A setup can name plugins from a local repo (at
    a fixed commit, or as of each task), extra instructions, settings, and the repo's own
    `.claude` files from the task's base commit. Each run records which skills it loaded.
    *Done when* plugin files never appear in an agent's patch, a change to a setup's
    plugins sets its old results aside, and a task older than the kit is skipped with a
    reason (PR 38).
+   *Decided:* "as of each task" means the plugin repo's last first-parent commit before
+   work on the task's PR began: the earliest of its base commit, the commit its branch
+   left from, and its commits' author dates. The base alone can be later than the PR's
+   work (PR 112 was rebased onto it), which would let in kit changes made during the PR.
+   A PR merged as one commit (squashed) has only its merge date, so it's skipped for the
+   kit. `run` shows the commit each task gets, and warns when it's the newest in the local
+   clone, which may need a pull. A result is filed under the plugin commit it ran with.
+   Every enabled setup gets all of the repo's `.claude` files except its settings files,
+   which would try to download the kit, and the same settings instead. A run whose setup
+   names plugins that didn't all load is recorded as broken, not failed.
 3. **`compare A B`.** The two setups on the same tasks: solved by both, one or neither,
    cost, and whether the difference could be chance. It lists every way the setups differ,
    and warns when the kit never loaded. When it makes several comparisons at once, it
@@ -172,6 +186,9 @@ read anything before publishing it.
 - The kit is tested **unattended**. Its steps for asking questions, opening PRs and
   checking in a browser can't work in the sandbox, so part of its value won't show.
 - Testing the kit as of each PR measures it over time, not today's version.
+- `rd-blog`'s `CLAUDE.md` tells every agent to use the kit's skills. The setups without the
+  kit can't, so part of any gap could be that instruction misleading them, not the kit
+  helping.
 - The pilot covers only bugfixes, and only Claude models.
 
 ## Follow-ups

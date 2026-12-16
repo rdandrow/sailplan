@@ -2,14 +2,32 @@
 # are set aside, because they describe something else.
 claudeCodeVersion: "2.1.345"   # installed in every task image, so all runs use one version
 default: sonnet                # used when there isn't enough evidence to pick
-perRunCapUsd: 5                # Claude Code stops a run that reaches this; it counts as a failure
+perRunCapUsd: 10               # Claude Code stops a run that reaches this; it counts as a failure (plan decision 2)
 timeoutMinutes: 30
 marginPoints: 10               # pass rate a cheaper setup may give up and still be picked
 minTasks: 8                    # below this, the answer is "not enough evidence"
 
+# Every enabled Claude Code setup gets the same settings and the repo's own .claude files
+# from each task's base, so the kit's plugins are the only thing sonnet-kit adds. 3% of the context for the skill list is what rd-blog uses: at 1%, kit
+# skills were listed by name only, with nothing to say when to use them.
 setups:
-  - { name: sonnet, agent: claude-code, model: claude-sonnet-5-5, effort: medium, enabled: true }
-  - { name: opus, agent: claude-code, model: claude-opus-5-5, effort: medium, enabled: true }
+  - { name: sonnet, agent: claude-code, model: claude-sonnet-5-5, effort: medium, settings: { skillListingBudgetFraction: 0.03 }, repoFiles: [.claude], enabled: true }
+  - { name: opus, agent: claude-code, model: claude-opus-5-5, effort: medium, settings: { skillListingBudgetFraction: 0.03 }, repoFiles: [.claude], enabled: true }
+  # Sonnet with agent-skills-kit (plan decisions 1 and 3): all five plugins as they were
+  # when work on each task's PR began.
+  - name: sonnet-kit
+    agent: claude-code
+    model: claude-sonnet-5-5
+    effort: medium
+    settings: { skillListingBudgetFraction: 0.03 }
+    plugins:
+      repo: ../agent-skills-kit
+      branch: main
+      dir: plugins
+      names: [kit-dev, kit-testing, kit-browser, kit-ci, kit-agents]
+      at: task
+    repoFiles: [.claude]
+    enabled: true
   - { name: haiku, agent: claude-code, model: claude-haiku-5-5, enabled: false }
   - { name: fable, agent: claude-code, model: claude-fable-5-2, effort: medium, enabled: false }
   # Free: changes nothing, so every task must come back as a failure. Tests the pipeline.

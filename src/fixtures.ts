@@ -13,7 +13,8 @@ export function cells(setup: string, results: string, costUsd: number, extra: Pa
 export function record(extra: Partial<RunRecord> = {}): RunRecord {
   return {
     ...traits, at: "2026-01-01T00:00:00.000Z", repo: "app", task: "pr-1", taskHash: "t", setup: "cheap", setupHash: "s", repeat: 1,
-    outcome: "pass", reason: "", costUsd: 1, costMeasured: true, durationMs: 1, turns: 1, testsPassed: 1, testsTotal: 1, ...extra,
+    outcome: "pass", reason: "", costUsd: 1, costMeasured: true, durationMs: 1, turns: 1, testsPassed: 1, testsTotal: 1,
+    pluginCommit: null, plugins: null, skills: null, skillsUsed: [], ...extra,
   };
 }
 

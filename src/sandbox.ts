@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { at, checkInputs } from "./config.ts";
 import { run, tryRun, type Options, type Result } from "./exec.ts";
 import type { RepoConfig, Task } from "./types.ts";
@@ -13,7 +13,7 @@ const docker = (args: readonly string[], options?: Options) => run("docker", arg
 // Writes a commit's files to a folder, all of them. Not git archive: it leaves out files
 // the repo marks export-ignore, so an agent would get an incomplete repo. The index is a
 // temporary one, so nothing in the real repo changes.
-export async function exportCommit(repo: RepoConfig, commit: string, dir: string): Promise<void> {
+export async function exportCommit(repo: Pick<RepoConfig, "path">, commit: string, dir: string): Promise<void> {
   const index = mkdtempSync(join(tmpdir(), "sailplan-index-"));
   const env = { GIT_INDEX_FILE: join(index, "index") };
   try {
@@ -24,12 +24,14 @@ export async function exportCommit(repo: RepoConfig, commit: string, dir: string
   }
 }
 
-// The PR's own tests, as a tar of the overlay paths that exist after the change.
-export async function overlayTar(repo: RepoConfig, commit: string): Promise<Buffer> {
+// The PR's own tests, as a tar of the overlay paths that exist after the change. Or, given
+// paths, a tar of those as they were at the commit.
+export async function overlayTar(repo: RepoConfig, commit: string, paths: readonly string[] = repo.overlay): Promise<Buffer> {
   const dir = mkdtempSync(join(tmpdir(), "sailplan-overlay-"));
   try {
     await exportCommit(repo, commit, dir);
-    const present = repo.overlay.filter((p) => existsSync(join(dir, p)));
+    const present = paths.filter((p) => existsSync(join(dir, p)));
+    if (present.length === 0) return Buffer.alloc(0);
     // Without this, macOS adds "._" files that a test runner could pick up.
     return await run("tar", ["--no-xattrs", "-c", "-C", dir, "--", ...present], { env: { COPYFILE_DISABLE: "1" } });
   } finally {
@@ -54,6 +56,30 @@ export async function buildImage(task: Task, repo: RepoConfig, claudeCodeVersion
     return tag;
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A tar of a folder under a new name, with every file owned by root and readable by all,
+// whoever made it and whatever their umask. docker cp alone keeps the host user's id, so
+// on a host where that's 1000, the agent's own id, it could change the files.
+export async function rootTar(hostDir: string, name: string): Promise<Buffer> {
+  const parent = mkdtempSync(join(tmpdir(), "sailplan-copy-"));
+  try {
+    // Links stay as they are: by default they'd be rewritten to point into this folder.
+    cpSync(hostDir, join(parent, name), { recursive: true, verbatimSymlinks: true });
+    const open = (dir: string) => {
+      chmodSync(dir, 0o755);
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (e.isDirectory()) open(join(dir, e.name));
+        else if (e.isFile()) chmodSync(join(dir, e.name), 0o755);
+      }
+    };
+    open(join(parent, name));
+    const bsd = (await run("tar", ["--version"])).toString().startsWith("bsdtar");
+    const owner = bsd ? ["--no-xattrs", "--uid", "0", "--gid", "0"] : ["--owner=0", "--group=0", "--numeric-owner"];
+    return await run("tar", [...owner, "-c", "-f", "-", "-C", parent, "--", name], { env: { COPYFILE_DISABLE: "1" } });
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
   }
 }
 
@@ -118,6 +144,15 @@ export class Sandbox {
     return tryRun("docker", ["exec", "-i", `${this.#id}-work`, "bash", "-c", command], options);
   }
 
+  // Copies a folder's contents to a new path outside /work, owned by root, so the agent
+  // can read them but not change them, and they never show up in its change.
+  async copyIn(hostDir: string, path: string): Promise<void> {
+    if (path.startsWith("/work")) throw new Error(`${path} is inside the repo the agent changes`);
+    await docker(["cp", "-", `${this.#id}-work:${dirname(path)}`], { input: await rootTar(hostDir, basename(path)) });
+    const r = await this.sh(`find '${path}' ! -user 0 -o ! -type l ! -readable | head -5`);
+    if (r.code !== 0 || r.stdout.length) throw new Error(`${path} isn't readable and owned by root in the sandbox: ${r.stdout}${r.stderr}`);
+  }
+
   async must(command: string, options?: Options): Promise<Buffer> {
     const r = await this.sh(command, options);
     if (r.code !== 0) throw new Error(`In the sandbox, "${command.slice(0, 80)}" failed (${r.timedOut ? "timed out" : `exit ${r.code}`}):\n${(r.stderr || r.stdout.toString()).slice(-2000)}`);
@@ -138,6 +173,7 @@ export class Sandbox {
 }
 
 export function writeLog(name: string, text: string): string {
+  mkdirSync(at("work", "logs"), { recursive: true });
   const path = at("work", "logs", name);
   writeFileSync(path, text);
   return path;

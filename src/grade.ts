@@ -1,5 +1,4 @@
-import { mkdirSync } from "node:fs";
-import { at, checkInputs } from "./config.ts";
+import { checkInputs } from "./config.ts";
 import { matchesAny } from "./classify.ts";
 import { run } from "./exec.ts";
 import { parseJunit } from "./junit.ts";
@@ -16,7 +15,6 @@ const excluded = (repo: RepoConfig) => [...repo.overlay, ...repo.strip].flatMap(
 // and with the tests put in afterwards, so nothing an agent did to its own copy of the
 // tests or dependencies can affect its grade.
 export async function grade(image: string, task: Task, repo: RepoConfig, patch: Buffer | null, logName: string): Promise<Graded> {
-  mkdirSync(at("work", "logs"), { recursive: true });
   const results = new Map<string, boolean>();
   let log = "";
   const box = await Sandbox.start(image, repo);

@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { API_HOST, API_KEY, attempt, promptFor, type Attempt } from "./agents.ts";
-import { appendRun, at, checkInputs, instruction, loadCheck, setupHash, taskHash, UserError } from "./config.ts";
+import { API_HOST, API_KEY, attempt, NOTHING_LOADED, promptFor, type Attempt } from "./agents.ts";
+import { appendRun, at, checkInputs, instruction, loadCheck, taskHash, UserError } from "./config.ts";
+import { installExtras, resolveExtras, runSetupHash, unavailable } from "./extras.ts";
 import { agentPatch, grade, score } from "./grade.ts";
 import { buildImage, Sandbox } from "./sandbox.ts";
 import type { RepoConfig, RunRecord, Setup, SetupsConfig, Task } from "./types.ts";
@@ -18,7 +19,8 @@ export function notReady(task: Task, repo: RepoConfig): string | null {
 }
 
 // Trials still to do. One that already has a result for the same task and setup is
-// skipped, so a stopped run picks up where it left off. Errors are tried again.
+// skipped, so a stopped run picks up where it left off. Errors are tried again. A task a
+// setup can't run (older than its plugins) is left out: see unavailable().
 export function pending(tasks: readonly Task[], setups: readonly Setup[], repeats: number, done: readonly RunRecord[], config: SetupsConfig, repo: RepoConfig): Trial[] {
   const key = (...parts: (string | number)[]) => parts.join("|");
   const finished = new Set(done.filter((r) => r.outcome !== "error").map((r) => key(r.repo, r.task, r.taskHash, r.setup, r.setupHash, r.repeat)));
@@ -27,7 +29,7 @@ export function pending(tasks: readonly Task[], setups: readonly Setup[], repeat
   for (let repeat = 1; repeat <= repeats; repeat++)
     for (const task of tasks)
       for (const setup of setups)
-        if (!finished.has(key(task.repo, task.id, taskHash(task, repo), setup.name, setupHash(setup, config), repeat))) trials.push({ task, setup, repeat });
+        if (!unavailable(setup, task, repo) && !finished.has(key(task.repo, task.id, taskHash(task, repo), setup.name, runSetupHash(setup, config, task, repo), repeat))) trials.push({ task, setup, repeat });
   return trials;
 }
 
@@ -43,6 +45,10 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   const check = loadCheck(task)!;
   const started = new Date();
   const name = `${task.repo}-${task.id}-${setup.name}-${repeat}-${started.toISOString().replace(/[:.]/g, "")}`;
+  // Before anything runs: the record must describe the setup as it was used, even if a
+  // file it reads changes during the run.
+  const resolved = resolveExtras(setup, task, repo);
+  const filedUnder = runSetupHash(setup, c, task, repo, resolved);
   const dir = at("work", "runs", name);
   mkdirSync(dir, { recursive: true });
   const image = await buildImage(task, repo, c.claudeCodeVersion);
@@ -52,11 +58,22 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   let a: Attempt;
   let patch: Buffer = Buffer.alloc(0);
   let durationMs = 0;
+  let pluginCommit: string | null = null;
   // Once the agent has run, its cost must be recorded whatever happens next.
   try {
-    const begin = Date.now();
-    a = await execute(box, setup, promptFor(instruction(task)), c);
-    durationMs = Date.now() - begin;
+    const extras = await installExtras(box, setup, task, repo, resolved).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+    if (extras instanceof Error) {
+      // A broken run, recorded like any other, so the runs after it still go ahead.
+      a = { status: "error", reason: `couldn't set up ${setup.name}: ${extras.message.slice(0, 200)}`, costUsd: 0, costMeasured: true, turns: null, transcript: "", ...NOTHING_LOADED, skillsUsed: [] };
+    } else {
+      pluginCommit = extras.pluginCommit;
+      const begin = Date.now();
+      a = await execute(box, setup, promptFor(instruction(task)), c, extras.args);
+      durationMs = Date.now() - begin;
+      const missing = notLoaded(setup, a);
+      // The run wasn't the setup it claims to be, so its result says nothing about it.
+      if (missing.length && a.status !== "error") a = { ...a, status: "error", reason: `Claude Code didn't load ${missing.join(", ")}` };
+    }
     writeFileSync(join(dir, "transcript.txt"), redact(a.transcript));
     if (paid) writeFileSync(join(dir, "blocked-hosts.txt"), (await box.blocked()).join("\n") + "\n");
     if (a.status === "finished") {
@@ -74,10 +91,11 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   const record: RunRecord = {
     at: started.toISOString(), repo: task.repo, task: task.id, taskHash: taskHash(task, repo),
     type: task.type, size: task.size, layer: task.layer,
-    setup: setup.name, setupHash: setupHash(setup, c), repeat,
+    setup: setup.name, setupHash: filedUnder, repeat,
     outcome: a.status === "error" ? "error" : "fail", reason: a.reason,
     costUsd: a.costUsd, costMeasured: a.costMeasured, durationMs, turns: a.turns,
     testsPassed: 0, testsTotal: check.failToPass.length + check.passToPass.length,
+    pluginCommit, plugins: a.plugins, skills: a.skills, skillsUsed: a.skillsUsed,
   };
   if (a.status !== "finished") return record;
   if (patch.length === 0) return { ...record, reason: "changed nothing" };
@@ -89,11 +107,23 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   }
 }
 
+// The setup's plugins Claude Code didn't say it loaded. With no init line, there's no
+// proof that any of them loaded.
+export function notLoaded(s: Setup, a: Pick<Attempt, "plugins">): string[] {
+  if (!s.plugins) return [];
+  if (a.plugins === null) return s.plugins.names;
+  const loaded = new Set(a.plugins.map((p) => p.replace(/@[^@]*$/, "")));
+  return s.plugins.names.filter((n) => !loaded.has(n));
+}
+
 export async function runAll(
   trials: readonly Trial[], repo: RepoConfig, c: SetupsConfig, maxUsd: number,
   say: (s: string) => void, one: typeof runTrial = runTrial, save: typeof appendRun = appendRun,
 ): Promise<{ spent: number; ran: number; stopped: string | null }> {
   let spent = 0, ran = 0, errors = 0;
+  // Counted for each setup too: setups take turns, so one that always breaks would
+  // otherwise be hidden by the good runs of the others, and go on being paid for.
+  const errorsOf = new Map<string, number>();
   for (const t of trials) {
     const next = t.setup.agent === "claude-code" ? c.perRunCapUsd : 0;
     if (spent + next > maxUsd) return { spent, ran, stopped: `the next run could pass the $${maxUsd} limit` };
@@ -103,8 +133,11 @@ export async function runAll(
     ran++;
     spent += r.costUsd;
     say(`  ${r.outcome}: ${r.reason} ($${r.costUsd.toFixed(2)}${r.costMeasured ? "" : ", assumed"}, ${(r.durationMs / 60_000).toFixed(1)} min)`);
-    errors = r.outcome === "error" ? errors + 1 : 0;
-    if (errors === 3) return { spent, ran, stopped: "three runs in a row broke, so something is wrong with the setup" };
+    const broke = r.outcome === "error";
+    errors = broke ? errors + 1 : 0;
+    errorsOf.set(t.setup.name, broke ? (errorsOf.get(t.setup.name) ?? 0) + 1 : 0);
+    if (errorsOf.get(t.setup.name) === 3) return { spent, ran, stopped: `three runs in a row with ${t.setup.name} broke, so something is wrong with that setup` };
+    if (errors === 3) return { spent, ran, stopped: "three runs in a row broke, so something is wrong" };
   }
   return { spent, ran, stopped: null };
 }

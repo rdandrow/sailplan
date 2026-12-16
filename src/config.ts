@@ -39,9 +39,42 @@ export function loadSetups(): SetupsConfig {
     need(typeof s.enabled === "boolean", path, `${s.name}: enabled must be true or false`);
     need(s.agent === "claude-code" ? typeof s.model === "string" : s.agent === "command" && typeof s.command === "string",
       path, `${s.name}: needs agent "claude-code" with a model, or agent "command" with a command`);
+    checkExtras(s, path);
   }
   need(names.has(c.default), path, `default "${c.default}" isn't one of the setups`);
   return c;
+}
+
+const PLAIN_PATH = /^[\w.][\w./-]*$/;
+const plainPath = (p: unknown) => typeof p === "string" && PLAIN_PATH.test(p) && !p.split("/").includes("..");
+
+// What a Claude Code setup is given beyond its model. Only checked here; extras.ts uses it.
+function checkExtras(s: Setup, path: string): void {
+  const extras = ["plugins", "instructions", "settings", "repoFiles"] as const;
+  if (s.agent !== "claude-code") {
+    need(extras.every((k) => s[k] === undefined), path, `${s.name}: only a claude-code setup can have ${extras.join(", ")}`);
+    return;
+  }
+  const p = s.plugins;
+  if (p !== undefined) {
+    const where = `${s.name}: plugins`;
+    need(typeof p === "object" && p !== null && !Array.isArray(p), path, `${where} must be a mapping`);
+    need(typeof p.repo === "string" && p.repo !== "", path, `${where}.repo must be a path`);
+    need(typeof p.branch === "string" && p.branch !== "", path, `${where}.branch must be a branch name`);
+    need(plainPath(p.dir), path, `${where}.dir must be a plain path inside the repo`);
+    need(Array.isArray(p.names) && p.names.length > 0 && p.names.every((n) => typeof n === "string" && NAME.test(n)), path,
+      `${where}.names must list plugin names`);
+    need(new Set(p.names).size === p.names.length, path, `${where}.names lists a plugin twice`);
+    need(p.at === "task" || /^[0-9a-f]{40}$/.test(String(p.at)), path, `${where}.at must be "task" or a full commit id`);
+  }
+  if (s.instructions !== undefined) {
+    need(plainPath(s.instructions), path, `${s.name}: instructions must be a plain path inside this project`);
+    need(existsSync(at(s.instructions)), path, `${s.name}: instructions file ${s.instructions} not found`);
+  }
+  need(s.settings === undefined || (typeof s.settings === "object" && s.settings !== null && !Array.isArray(s.settings)),
+    path, `${s.name}: settings must be a mapping`);
+  need(s.repoFiles === undefined || (Array.isArray(s.repoFiles) && s.repoFiles.every(plainPath)),
+    path, `${s.name}: repoFiles must list plain paths inside the repo`);
 }
 
 export function loadRepo(name: string): RepoConfig {
@@ -53,14 +86,19 @@ export function loadRepo(name: string): RepoConfig {
   for (const key of ["overlay", "strip", "lockfiles", "sourceMatch", "backendMatch", "frontendMatch", "services", "prepare", "tests"] as const) {
     need(Array.isArray(c[key]), path, `${key} must be a list`);
   }
-  for (const p of [...c.overlay, ...c.strip]) need(/^[\w.][\w./-]*$/.test(p) && !p.includes(".."), path, `"${p}" must be a plain path inside the repo`);
+  for (const p of [...c.overlay, ...c.strip]) need(plainPath(p), path, `"${p}" must be a plain path inside the repo`);
   return { ...c, env: c.env ?? {}, path: resolve(ROOT, c.path) };
 }
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 12);
 
-export const setupHash = (s: Setup, c: SetupsConfig) =>
-  hash([s.agent, s.model, s.effort, s.command, s.agent === "claude-code" ? c.claudeCodeVersion : null, c.perRunCapUsd, c.timeoutMinutes]);
+export const instructionsText = (s: Setup) => (s.instructions === undefined ? null : readFileSync(at(s.instructions), "utf8"));
+
+// Everything that makes a setup what it is. Results from an older version of a setup
+// describe something else, so they're set aside. The instructions count by their text.
+export const setupHash = (s: Setup, c: SetupsConfig, instructions = instructionsText(s)) =>
+  hash([s.agent, s.model, s.effort, s.command, s.agent === "claude-code" ? c.claudeCodeVersion : null, c.perRunCapUsd, c.timeoutMinutes,
+    s.plugins ?? null, instructions, s.settings ?? null, s.repoFiles ?? null]);
 
 // Raise this when the way tasks are built or graded changes: old checks and results then
 // no longer count.

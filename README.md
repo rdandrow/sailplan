@@ -12,7 +12,10 @@ repos, or "not enough evidence" when there aren't enough.
 1. **Mine** merged PRs that changed both code and tests.
 2. **Check** each one in Docker: its tests must fail without the real change and pass with
    it, twice. Those tests become the hidden grader.
-3. **Run** each agent setup on the code as it was before the PR.
+3. **Run** each agent setup on the code as it was before the PR. A setup is a model and
+   effort level, and can add plugins (such as a skills kit, as it was before the PR),
+   instructions, settings and the repo's own `.claude` files. Each run records which
+   plugins and skills loaded, and which skills the agent used.
 4. **Recommend** the cheapest setup that is shown to be good enough for that kind of task.
 5. **Backtest**: would following the recommendations have beaten always using one setup?
 
@@ -26,7 +29,8 @@ npm run sailplan -- plan docs/example-plan.yaml   # scope a new project
 npm run sailplan -- --help
 ```
 
-Needs Node 26, git and Docker. `gh` is optional, for drafting a task from its PR.
+Needs Node 26, git and Docker. `gh` is optional, for drafting a task from its PR. A setup
+with plugins reads them from a local clone (`../agent-skills-kit` for `sonnet-kit`).
 
 ## Running it for real (this uses paid API calls)
 
@@ -46,9 +50,9 @@ picks up where it left off.
 
 | Verdict | Meaning |
 |---|---|
-| **supported** | With 95% confidence, at most 10 points behind every dearer setup on pass rate, and cheaper. Or: every cheaper setup is measurably worse |
+| **supported** | With 95% confidence, at most 10 points behind every dearer setup on pass rate, and cheaper, with no cheaper setup that could still turn out as good. Or: every cheaper setup is measurably worse |
 | **leaning** | The best guess so far, but it could be chance. Evidence from another repo is never more than this |
-| **not enough evidence** | Fewer than 8 tasks that the same setups all tried. Gives the configured default and says so |
+| **not enough evidence** | Fewer than 8 tasks for every setup, or fewer than 8 that any two setups both tried. Gives the configured default and says so |
 
 It uses the closest match that has enough tasks: same type, size and layer, then looser,
 then the whole repo, then other repos. The answer always says which one it used.
@@ -61,7 +65,8 @@ then the whole repo, then other repos. The answer always says which one it used.
   agent's changes outside the test folders.
 - **Broken runs aren't failures.** An API error is recorded as an error and tried again.
 - **Old results expire.** Change a task, its instruction or a setup, and the results that
-  described the old version are left out.
+  described the old version are left out. When a clone needed to check a result's plugin
+  commit is missing, the result still counts, and the answer says so.
 
 ## Known limits
 
@@ -72,6 +77,10 @@ then the whole repo, then other repos. The answer always says which one it used.
 - `type` and `size` from a sentence are guesses from keywords. Flags override them.
 - All seven tasks added so far are bugfixes (going by their branch names), so the pilot
   says nothing about features.
+- A task older than a setup's plugins can't run with that setup, and is skipped with the
+  reason. So is a squashed PR when the plugins are taken as of the task, because git
+  doesn't say when its work began. Each pair of setups is compared on the tasks both
+  tried, so a kit setup is compared on fewer tasks than the others are with each other.
 - Only Claude Code is supported. Another agent needs an adapter in `src/agents.ts`, its
   API host allowed, and its CLI in the image.
 

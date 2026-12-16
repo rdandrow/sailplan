@@ -64,7 +64,18 @@ test("spending never passes the limit, even if every run costs its cap", async (
 test("three broken runs in a row stop everything", async () => {
   const r = await runWith([{ outcome: "error", costUsd: 0 }], 100);
   assert.equal(r.ran, 3);
-  assert.equal((await runWith([{ outcome: "error", costUsd: 0 }, { outcome: "fail", costUsd: 0 }], 100)).stopped, null);
+  const [broke, fine] = [{ outcome: "error", costUsd: 0 }, { outcome: "fail", costUsd: 0 }] as const;
+  assert.equal((await runWith([broke, fine, fine], 100)).stopped, null);
+});
+
+test("a setup that always breaks stops the run, even when the others work", async () => {
+  // The setups take turns, so there are never two broken runs in a row overall.
+  const r = await runWith([{ outcome: "error", costUsd: 0 }, { outcome: "pass", costUsd: 0 }], 100);
+  assert.equal(r.ran, 5);
+  assert.match(r.stopped!, /three runs in a row with \S+ broke/);
+  // A good run in between starts that setup's count again.
+  const [broke, fine] = [{ outcome: "error", costUsd: 0 }, { outcome: "pass", costUsd: 0 }] as const;
+  assert.equal((await runWith([broke, fine, broke, fine, fine, fine, broke, fine, broke, fine], 100)).stopped, null);
 });
 
 test("merged PRs become candidates, with a reason for each one left out", async () => {

@@ -59,6 +59,66 @@ test("setups are only compared on tasks they all tried", () => {
   assert.equal(r.table.find((s) => s.setup === "strong")!.passed, 10);
 });
 
+test("a setup that can't run older tasks doesn't cost the others their evidence there", () => {
+  const two = [...cells("cheap", ones(30), 1), ...cells("strong", ones(30), 3)];
+  for (const n of [1, 8]) {
+    const all = [...two, ...cells("kit", ones(n), 2)];
+    const b = backtest(all, policy);
+    assert.equal(b.tasks, 30, `${n} kit results`);
+    assert.equal(b.strategies.find((s) => s.name === "always kit")!.tasks, n);
+    assert.equal(recommend(all, q, policy).tasks, 30);
+  }
+  // Too few kit results to say cheap is as good as the kit, so it's a lean, not a claim.
+  const r = recommend([...two, ...cells("kit", ones(8), 2)], q, policy);
+  assert.deepEqual([r.verdict, r.setup], ["leaning", "cheap"]);
+  assert.deepEqual(r.table.map((s) => [s.setup, s.tasks]), [["cheap", 30], ["kit", 8], ["strong", 30]]);
+});
+
+test("easy tasks only one setup could run don't make it look better", () => {
+  // The kit solved 8 of its ten easy tasks. Strong solved all ten, then failed twenty
+  // hard ones the kit never saw: 8/10 against 10/30, but strong did better where both ran.
+  const r = recommend([...cells("kit", "1111111100", 1), ...cells("strong", ones(10) + "0".repeat(20), 2)], q, policy);
+  assert.deepEqual([r.verdict, r.setup], ["leaning", "strong"]);
+});
+
+test("each row shows how the pick did on the same tasks", () => {
+  const r = recommend([...cells("kit", "1111111100", 1), ...cells("strong", ones(30), 2)], q, policy);
+  const row = (name: string) => r.table.find((s) => s.setup === name)!;
+  assert.deepEqual([row("kit").passed, row("kit").tasks, row("kit").pick], [8, 10, { passed: 10, costPerTask: 2 }]);
+});
+
+test("a dearer setup isn't supported while a cheaper one is as good where both ran", () => {
+  // Cheap ties strong on all 30 shared tasks, but shares only 8 with the kit.
+  const run = (setup: string, from: number, to: number, cost: number) => cells(setup, ones(to), cost).slice(from);
+  const r = recommend([...run("cheap", 0, 30, 1), ...run("strong", 0, 60, 3), ...run("kit", 22, 60, 5)], q, policy);
+  assert.deepEqual([r.verdict, r.setup], ["leaning", "cheap"]);
+});
+
+test("a cheap setup too far behind the best doesn't stop the middle one being supported", () => {
+  // 88, 96 and 100 of 100: cheap is close to mid, but not to strong, so it can't be the pick.
+  const three = [...cells("cheap", "0".repeat(12) + ones(88), 1), ...cells("mid", "0".repeat(4) + ones(96), 2), ...cells("strong", ones(100), 10)];
+  const r = recommend(three, q, policy);
+  assert.deepEqual([r.verdict, r.setup], ["supported", "mid"]);
+});
+
+test("the backtest never scores another setup's result as the default's", () => {
+  const all = [...cells("cheap", ones(6), 1), ...cells("strong", ones(5), 3), ...cells("kit", ones(6), 2)];
+  const b = backtest(all, policy); // strong is the default, and has no result for the sixth task
+  assert.deepEqual([b.tasks, b.unscored], [5, 1]);
+  assert.equal(b.strategies.find((s) => s.name === "recommender")!.costPerTask, 3);
+});
+
+test("the backtest keeps tasks the default hasn't tried when it isn't needed there", () => {
+  const b = backtest([...cells("cheap", ones(40), 1), ...cells("kit", ones(40), 2), ...cells("strong", "1", 3)], policy);
+  assert.deepEqual([b.tasks, b.unscored, b.abstained], [40, 0, 0]);
+});
+
+test("a setup with too few tasks in common with the others is left out, and named", () => {
+  const apart = cells("kit", ones(9), 2).map((c) => ({ ...c, task: `k-${c.task}` }));
+  const r = recommend([...cells("cheap", ones(30), 1), ...cells("strong", ones(30), 3), ...apart], q, policy);
+  assert.deepEqual([r.verdict, r.setup, r.leftOut], ["supported", "cheap", ["kit"]]);
+});
+
 test("the closest matching evidence with enough tasks is used", () => {
   const both = (extra: object) => [...cells("cheap", ones(8), 1, extra), ...cells("strong", ones(8), 3, extra)];
   const other = both({ type: "feature" }).map((c) => ({ ...c, task: `f-${c.task}` }));
