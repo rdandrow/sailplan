@@ -12,10 +12,13 @@ PR's own hidden tests, and backtests its picks. See `README.md` for how it works
   only type-checks, so code may use only syntax that can be erased (no `enum`,
   `namespace` or parameter properties). Tests sit beside the code as `*.test.ts` and use
   `node:test`. `src/cli.ts` is the command; `src/sandbox.ts` the Docker sandbox;
-  `src/grade.ts` the grader; `src/agents.ts` the agent adapters.
+  `src/grade.ts` the grader; `src/agents.ts` the agent adapters; `src/extras.ts` what a
+  setup adds (plugins as of each task, instructions, settings, the repo's `.claude` files),
+  installed under `/opt/sailplan` or kept out of the agent's change.
 - `src/e2e.ts` (`npm run e2e`): proves the sandbox and grading on a real task, with no
-  model called. Needs Docker and a clone of the target repo beside this one, so it runs
-  locally, never in CI.
+  model called; Claude Code loads the kit with a key the API refuses. Needs Docker, and
+  clones of the target repo and of agent-skills-kit beside this one, so it runs locally,
+  never in CI.
 - `config/setups.yaml`: the setups and spending limits. `config/repos/`: one YAML file
   and one Dockerfile for each target repo.
 - `data/tasks/<repo>/<id>/`: each task (`task.yaml`), its instruction
@@ -32,7 +35,10 @@ PR's own hidden tests, and backtests its picks. See `README.md` for how it works
 - `.github/workflows/ci.yml`: **`Sailplan checks`** runs `scripts/check.sh` on Ubuntu.
 - `.claude/settings.json`: enables agent-skills-kit's `kit-dev`, `kit-ci` and
   `kit-testing`, and asks before pushes and PR changes. `.claude/project-profile.md`
-  holds this repo's facts for the kit's skills.
+  holds this repo's facts for the kit's skills; `.claude/kit-candidates.md` lessons from
+  here that could improve the kit.
+- `.claude/skills/`: procedures only this repo needs. `setup-change` covers adding or
+  changing a setup in `config/setups.yaml`.
 - Keep dependencies few. Each new one needs a reason in its PR.
 - Licensed Apache-2.0 (`LICENSE`, `NOTICE`).
 
@@ -79,6 +85,7 @@ scanned from the root commit.
 7. **Scan the PR title and body before posting them.** Write the body to a file and run
    `scripts/scan-terms.sh <body-file>`, and pipe the title to `scripts/scan-terms.sh -`.
    The same goes for issue and release text.
-8. CI (`Sailplan checks`) is green on the latest commit before merge.
+8. CI (`Sailplan checks`) is green on the latest commit before merge. A ruleset on `main`
+   requires it and a PR; the owner can bypass it.
 
 Push, open PRs and create GitHub repos only with the owner's approval.

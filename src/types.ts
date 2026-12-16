@@ -7,13 +7,33 @@ export type Layer = (typeof LAYERS)[number];
 
 export type Traits = { type: TaskType; size: Size; layer: Layer };
 
-// One agent setup under comparison: an agent, its model and its effort level.
+// Plugins loaded from a local git repo, which is only read.
+export type PluginSource = {
+  repo: string;      // the repo, relative to this project
+  branch: string;    // the history "task" picks from (first-parent)
+  dir: string;       // the folder in it with one folder per plugin
+  names: string[];   // the plugins to load
+  // "task": as the repo was when the task's base commit was made, so the plugins can't
+  // hold lessons from the task itself. Or a full commit id, the same for every task.
+  at: string;
+};
+
+// One agent setup under comparison: an agent, its model and its effort level, and for
+// Claude Code anything else it's given.
 export type Setup = {
   name: string;
   enabled: boolean;
   agent: "claude-code" | "command";
   model?: string;
   effort?: string;
+  plugins?: PluginSource;
+  // A file in this project, added to the end of Claude Code's system prompt.
+  instructions?: string;
+  // Claude Code settings for the run (passed with --settings).
+  settings?: Record<string, unknown>;
+  // Paths the repo config strips, put back from the task's base commit. Settings files
+  // under .claude are left out: the setup's own settings replace them.
+  repoFiles?: string[];
   // For agent "command": a shell command run in the repo, with the prompt on stdin.
   command?: string;
 };
@@ -97,4 +117,12 @@ export type RunRecord = Traits & {
   turns: number | null;
   testsPassed: number;
   testsTotal: number;
+  // The plugin repo's commit the run used, or null for a setup with no plugins.
+  pluginCommit: string | null;
+  // What Claude Code said it loaded (name@version), and every skill it listed. Null when
+  // it never started, and for other agents.
+  plugins: string[] | null;
+  skills: string[] | null;
+  // Skills the agent called with the Skill tool.
+  skillsUsed: string[];
 };

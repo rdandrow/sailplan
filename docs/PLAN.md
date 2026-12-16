@@ -3,8 +3,8 @@
 *A sail plan is the set of sails a ship carries, changed to suit the wind. Sailplan does the
 same for coding agents: it picks the setup that suits the task.*
 
-Status: **step 0 done** (2026-12-15); steps 1 to 7 aren't done. Nothing here starts, and
-no model is called, until the owner says so.
+Status: **steps 0 to 2 done** (2026-12-16); steps 3 to 7 aren't done. Nothing here starts,
+and no model is called, until the owner says so.
 
 ## The question
 
@@ -40,8 +40,9 @@ clear, correcting for many comparisons, and running as a check on PRs.
 ## What exists
 
 Mining, checking, the sandbox, grading, `recommend`, `plan`, `backtest` and `simulate`.
-Seven tasks pass their checks, and five have a finished instruction: PRs 38, 107, 112, 113
-and 126. No real agent has run.
+Setups can load plugins, instructions, settings and the repo's own `.claude` files, and
+`sonnet-kit` is set up as decisions 1 and 3 describe. Seven tasks pass their checks, and
+five have a finished instruction: PRs 38, 107, 112, 113 and 126. No real agent has run.
 
 ## Decisions
 
@@ -63,16 +64,24 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    labels to `sailplan`; add the usual project files (license, `CLAUDE.md`, checks, hooks,
    CI); then make one initial commit. Creating the GitHub repo needs the owner's go-ahead.
    *Done when* `scripts/check.sh` and the end-to-end test pass, and no old name is left.
-1. **Prove the kit loads in the sandbox.** Start Claude Code with an invalid key and read
-   its startup message.
+1. **Prove the kit loads in the sandbox.** *Done 2026-12-16.* Start Claude Code with an
+   invalid key and read its startup message.
    *Done when* that message lists the five plugins and their skills. *If it can't*, stop
    and rethink the kit comparison before building more.
-2. **Setups with skills and instructions.** A setup can name plugins from a local repo (at
+   *Found:* Claude Code 2.1.345 loads each plugin with `--plugin-dir`, and its first
+   `stream-json` line (`init`) lists the plugins, all 17 kit skills and the kit's 3 agents.
+   The API refuses the key, so nothing is spent. `npm run e2e` repeats this check.
+2. **Setups with skills and instructions.** *Done 2026-12-16.* A setup can name plugins from a local repo (at
    a fixed commit, or as of each task), extra instructions, settings, and the repo's own
    `.claude` files from the task's base commit. Each run records which skills it loaded.
    *Done when* plugin files never appear in an agent's patch, a change to a setup's
    plugins sets its old results aside, and a task older than the kit is skipped with a
    reason (PR 38).
+   *Decided:* "as of each task" means the plugin repo's last first-parent commit before
+   the task's base commit was made. The kit setup gets all of the repo's `.claude` files
+   except its settings files, which would try to download the kit; every enabled setup
+   gets the same settings instead. A run whose setup names plugins that didn't all load
+   is recorded as broken, not failed.
 3. **`compare A B`.** The two setups on the same tasks: solved by both, one or neither,
    cost, and whether the difference could be chance. It lists every way the setups differ,
    and warns when the kit never loaded. When it makes several comparisons at once, it

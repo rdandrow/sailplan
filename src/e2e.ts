@@ -2,11 +2,14 @@
 //   node src/e2e.ts rd-blog pr-38
 // The task must have passed its check. Results aren't saved.
 import assert from "node:assert/strict";
-import { API_HOST, type Attempt } from "./agents.ts";
-import { loadCheck, loadRepo, loadSetups, loadTask } from "./config.ts";
-import { solutionPatch } from "./grade.ts";
-import { runTrial } from "./runner.ts";
-import { buildImage, Sandbox } from "./sandbox.ts";
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+import { API_HOST, claudeCommand, NOTHING_LOADED, readClaude, type Attempt } from "./agents.ts";
+import { loadCheck, loadRepo, loadSetups, loadTask, ROOT } from "./config.ts";
+import { EXTRAS_DIR, installExtras, unavailable } from "./extras.ts";
+import { agentPatch, solutionPatch } from "./grade.ts";
+import { notLoaded, runTrial } from "./runner.ts";
+import { buildImage, Sandbox, writeLog } from "./sandbox.ts";
 
 const [repoName = "", id = ""] = process.argv.slice(2);
 const repo = loadRepo(repoName);
@@ -14,7 +17,7 @@ const task = loadTask(repoName, id);
 const config = loadSetups();
 assert.ok(loadCheck(task)?.ok, "run check on this task first");
 const setup = { name: "e2e", agent: "command", command: "true", enabled: true } as const;
-const done: Attempt = { status: "finished", reason: "", costUsd: 0, costMeasured: true, turns: null, transcript: "" };
+const done: Attempt = { status: "finished", reason: "", costUsd: 0, costMeasured: true, turns: null, transcript: "", ...NOTHING_LOADED, skillsUsed: [] };
 const trial = (act: (box: Sandbox) => Promise<unknown>) => runTrial({ task, setup, repeat: 1 }, repo, config, async (box) => { await act(box); return done; });
 const ok = (what: string) => console.log(`ok: ${what}`);
 
@@ -35,6 +38,42 @@ try {
   ok(`Claude Code is ${config.claudeCodeVersion}`);
 } finally {
   await box.close();
+}
+
+// The kit setup (plan steps 1 and 2): this task predates the kit, so it's skipped. The kit
+// as it is today still has to load here, through the real proxy, with a key the API
+// refuses, so nothing is spent.
+const kit = config.setups.find((s) => s.plugins);
+assert.ok(kit?.plugins, "config/setups.yaml has no setup with plugins");
+const skip = unavailable(kit, task, repo);
+assert.match(skip ?? "", /older than/);
+ok(`${task.id} is skipped for ${kit.name}: ${skip}`);
+const head = execFileSync("git", ["-C", resolve(ROOT, kit.plugins.repo), "rev-parse", `${kit.plugins.branch}^{commit}`]).toString().trim();
+const today = { ...kit, plugins: { ...kit.plugins, at: head } };
+const kitBox = await Sandbox.start(image, repo, { allowHosts: [API_HOST] });
+try {
+  const extras = await installExtras(kitBox, today, task, repo);
+  assert.equal((await kitBox.must("git status --porcelain")).toString(), "");
+  assert.equal((await agentPatch(kitBox, repo)).length, 0);
+  assert.notEqual((await kitBox.sh(`touch ${EXTRAS_DIR}/x`)).code, 0);
+  assert.notEqual((await kitBox.sh("test -e .claude/settings.json")).code, 0);
+  ok("the plugins and the repo's .claude files are in place, read-only or outside the agent's change, without the repo's settings");
+
+  const r = await kitBox.sh(`ANTHROPIC_API_KEY=sk-ant-sailplan-invalid ${claudeCommand(today, 0.01, extras.args)}`, { input: "Say hello.", timeoutMs: 180_000 });
+  const a = readClaude(r.stdout.toString(), r.code, r.timedOut, 0.01);
+  writeLog(`${task.repo}-${task.id}-e2e-kit.log`, a.transcript + r.stderr);
+  assert.deepEqual(notLoaded(today, a), [], `plugins loaded: ${a.plugins?.join(", ")}`);
+  for (const name of kit.plugins.names) assert.ok(a.skills?.some((x) => x.startsWith(`${name}:`)), `no skills from ${name}`);
+  assert.deepEqual([a.status, a.costUsd, a.costMeasured], ["error", 0, true], a.reason);
+  const kitSkills = a.skills!.filter((x) => kit.plugins!.names.some((n) => x.startsWith(`${n}:`)));
+  ok(`with a refused key, Claude Code loads ${a.plugins!.join(", ")} and ${kitSkills.length} of their skills, and spends nothing`);
+
+  await kitBox.must("echo hi > agent-file.txt");
+  const files = (await agentPatch(kitBox, repo)).toString().match(/^diff --git .*$/gm);
+  assert.deepEqual(files, ["diff --git a/agent-file.txt b/agent-file.txt"]);
+  ok("the agent's change holds only its own files");
+} finally {
+  await kitBox.close();
 }
 
 const nothing = await trial(async () => {});

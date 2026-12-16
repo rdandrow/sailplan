@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_HOST, API_KEY, attempt, promptFor, type Attempt } from "./agents.ts";
 import { appendRun, at, checkInputs, instruction, loadCheck, setupHash, taskHash, UserError } from "./config.ts";
+import { installExtras, unavailable } from "./extras.ts";
 import { agentPatch, grade, score } from "./grade.ts";
 import { buildImage, Sandbox } from "./sandbox.ts";
 import type { RepoConfig, RunRecord, Setup, SetupsConfig, Task } from "./types.ts";
@@ -18,7 +19,8 @@ export function notReady(task: Task, repo: RepoConfig): string | null {
 }
 
 // Trials still to do. One that already has a result for the same task and setup is
-// skipped, so a stopped run picks up where it left off. Errors are tried again.
+// skipped, so a stopped run picks up where it left off. Errors are tried again. A task a
+// setup can't run (older than its plugins) is left out: see unavailable().
 export function pending(tasks: readonly Task[], setups: readonly Setup[], repeats: number, done: readonly RunRecord[], config: SetupsConfig, repo: RepoConfig): Trial[] {
   const key = (...parts: (string | number)[]) => parts.join("|");
   const finished = new Set(done.filter((r) => r.outcome !== "error").map((r) => key(r.repo, r.task, r.taskHash, r.setup, r.setupHash, r.repeat)));
@@ -27,7 +29,7 @@ export function pending(tasks: readonly Task[], setups: readonly Setup[], repeat
   for (let repeat = 1; repeat <= repeats; repeat++)
     for (const task of tasks)
       for (const setup of setups)
-        if (!finished.has(key(task.repo, task.id, taskHash(task, repo), setup.name, setupHash(setup, config), repeat))) trials.push({ task, setup, repeat });
+        if (!unavailable(setup, task, repo) && !finished.has(key(task.repo, task.id, taskHash(task, repo), setup.name, setupHash(setup, config), repeat))) trials.push({ task, setup, repeat });
   return trials;
 }
 
@@ -52,11 +54,17 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   let a: Attempt;
   let patch: Buffer = Buffer.alloc(0);
   let durationMs = 0;
+  let pluginCommit: string | null = null;
   // Once the agent has run, its cost must be recorded whatever happens next.
   try {
+    const extras = await installExtras(box, setup, task, repo);
+    pluginCommit = extras.pluginCommit;
     const begin = Date.now();
-    a = await execute(box, setup, promptFor(instruction(task)), c);
+    a = await execute(box, setup, promptFor(instruction(task)), c, extras.args);
     durationMs = Date.now() - begin;
+    const missing = notLoaded(setup, a);
+    // The run wasn't the setup it claims to be, so its result says nothing about it.
+    if (missing.length && a.status !== "error") a = { ...a, status: "error", reason: `Claude Code didn't load ${missing.join(", ")}` };
     writeFileSync(join(dir, "transcript.txt"), redact(a.transcript));
     if (paid) writeFileSync(join(dir, "blocked-hosts.txt"), (await box.blocked()).join("\n") + "\n");
     if (a.status === "finished") {
@@ -78,6 +86,7 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
     outcome: a.status === "error" ? "error" : "fail", reason: a.reason,
     costUsd: a.costUsd, costMeasured: a.costMeasured, durationMs, turns: a.turns,
     testsPassed: 0, testsTotal: check.failToPass.length + check.passToPass.length,
+    pluginCommit, plugins: a.plugins, skills: a.skills, skillsUsed: a.skillsUsed,
   };
   if (a.status !== "finished") return record;
   if (patch.length === 0) return { ...record, reason: "changed nothing" };
@@ -87,6 +96,15 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   } catch (e) {
     return { ...record, outcome: "error", reason: `grading broke: ${(e as Error).message.slice(0, 200)}` };
   }
+}
+
+// The setup's plugins Claude Code didn't say it loaded. With no init line, there's no
+// proof that any of them loaded.
+export function notLoaded(s: Setup, a: Pick<Attempt, "plugins">): string[] {
+  if (!s.plugins) return [];
+  if (a.plugins === null) return s.plugins.names;
+  const loaded = new Set(a.plugins.map((p) => p.replace(/@[^@]*$/, "")));
+  return s.plugins.names.filter((n) => !loaded.has(n));
 }
 
 export async function runAll(

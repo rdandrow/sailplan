@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { backtest } from "./backtest.ts";
 import { guessTraits } from "./classify.ts";
 import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, saveCheck, saveTask, setupHash, taskDir, taskHash, UserError } from "./config.ts";
+import { unavailable } from "./extras.ts";
 import { checkTask } from "./grade.ts";
 import { draftInstruction, mine } from "./mine.ts";
 import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
@@ -178,6 +179,7 @@ const commands: Record<string, () => Promise<void> | void> = {
       ? flags.setup.map((n) => config.setups.find((s) => s.name === n) ?? (() => { throw new UserError(`No setup named ${n}`); })())
       : config.setups.filter((s) => s.enabled);
     const ready = chosen.filter((t) => { const why = notReady(t, repo); if (why) say(`Skipping ${t.id}: it ${why}`); return !why; });
+    for (const t of ready) for (const s of setups) { const why = unavailable(s, t, repo); if (why) say(`Skipping ${t.id} with ${s.name}: ${why}`); }
     const trials = pending(ready, setups, repeats, loadRuns(), config, repo);
     if (trials.length === 0) return say("Nothing to run.");
     const worst = worstCase(trials, config);

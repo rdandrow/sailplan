@@ -31,6 +31,7 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
 - **Production build:** none: `tsc` only type-checks
 - **Worktree setup:** `npm ci` is enough. `scripts/scan-terms.sh` reads the main clone's
   `.forbidden-terms`, so don't copy it; the git hooks are shared by every worktree.
+  Setups with plugins read them from a clone beside this one (`../agent-skills-kit`).
   `work/` (logs, transcripts) is per checkout and gitignored
 - **Quirks:** code may use only syntax Node can erase: no `enum`, `namespace` or
   parameter properties (the type check refuses them). `SAILPLAN_ROOT` points the code
@@ -45,8 +46,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   `node --test --test-name-pattern="<text>" <file>`
 - **Scoped runs:** n/a (single package)
 - **E2E:** `npm run e2e` (`src/e2e.ts rd-blog pr-38`): builds the task's image, starts a
-  sandbox, and checks the network block and grading with no model called. Needs Docker
-  and `../rd-blog`, so it's local only. `scripts/pre-push.test.ts` runs the hook and
+  sandbox, and checks the network block, grading, and that the kit loads (with a key the
+  API refuses, so nothing is spent). Needs Docker, `../rd-blog` and `../agent-skills-kit`,
+  so it's local only. `scripts/pre-push.test.ts` runs the hook and
   `check.sh` end to end in a throwaway clone with local remotes
 - **Types / lint / format:** `npm run typecheck` (strict, see `tsconfig.json`);
   ShellCheck and actionlint run inside `scripts/check.sh`. No TypeScript linter, no
@@ -64,6 +66,7 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
 - **Done when:** the step's *Done when* line in the plan; mark it done and update the
   plan's status line in the same PR
 - **Conventions skill:** n/a. The rules are in `CLAUDE.md`
+- **Local skills:** `.claude/skills/setup-change/` (adding or changing a setup)
 
 ## Branching
 
@@ -88,10 +91,10 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
 ## CI
 
 - **Workflows:** `.github/workflows/ci.yml`, on PRs and pushes to `main`: `Sailplan
-  checks` runs `scripts/check.sh` on Ubuntu (unit tests only, no Docker) (unverified:
-  no run yet)
-- **Required checks:** `Sailplan checks`, by the rule in `CLAUDE.md`. No ruleset on
-  `main` yet
+  checks` runs `scripts/check.sh` on Ubuntu (unit tests only, no Docker), in under a
+  minute
+- **Required checks:** `Sailplan checks`. The `main` ruleset (made 2026-12-15) requires
+  it and a PR, and blocks force-pushes and deletion; repo admins can bypass it
 - **Artifacts:** n/a
 - **Lighthouse / perf budgets:** n/a
 - **CI quirks:**

@@ -13,7 +13,7 @@ const docker = (args: readonly string[], options?: Options) => run("docker", arg
 // Writes a commit's files to a folder, all of them. Not git archive: it leaves out files
 // the repo marks export-ignore, so an agent would get an incomplete repo. The index is a
 // temporary one, so nothing in the real repo changes.
-export async function exportCommit(repo: RepoConfig, commit: string, dir: string): Promise<void> {
+export async function exportCommit(repo: Pick<RepoConfig, "path">, commit: string, dir: string): Promise<void> {
   const index = mkdtempSync(join(tmpdir(), "sailplan-index-"));
   const env = { GIT_INDEX_FILE: join(index, "index") };
   try {
@@ -24,12 +24,14 @@ export async function exportCommit(repo: RepoConfig, commit: string, dir: string
   }
 }
 
-// The PR's own tests, as a tar of the overlay paths that exist after the change.
-export async function overlayTar(repo: RepoConfig, commit: string): Promise<Buffer> {
+// The PR's own tests, as a tar of the overlay paths that exist after the change. Or, given
+// paths, a tar of those as they were at the commit.
+export async function overlayTar(repo: RepoConfig, commit: string, paths: readonly string[] = repo.overlay): Promise<Buffer> {
   const dir = mkdtempSync(join(tmpdir(), "sailplan-overlay-"));
   try {
     await exportCommit(repo, commit, dir);
-    const present = repo.overlay.filter((p) => existsSync(join(dir, p)));
+    const present = paths.filter((p) => existsSync(join(dir, p)));
+    if (present.length === 0) return Buffer.alloc(0);
     // Without this, macOS adds "._" files that a test runner could pick up.
     return await run("tar", ["--no-xattrs", "-c", "-C", dir, "--", ...present], { env: { COPYFILE_DISABLE: "1" } });
   } finally {
@@ -116,6 +118,13 @@ export class Sandbox {
 
   sh(command: string, options?: Options): Promise<Result> {
     return tryRun("docker", ["exec", "-i", `${this.#id}-work`, "bash", "-c", command], options);
+  }
+
+  // Copies a folder's contents to a new path outside /work, owned by root, so the agent
+  // can read them but not change them, and they never show up in its change.
+  async copyIn(hostDir: string, path: string): Promise<void> {
+    if (path.startsWith("/work")) throw new Error(`${path} is inside the repo the agent changes`);
+    await docker(["cp", `${hostDir}/.`, `${this.#id}-work:${path}`]);
   }
 
   async must(command: string, options?: Options): Promise<Buffer> {
