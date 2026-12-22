@@ -34,9 +34,9 @@ PR's own hidden tests, and backtests its picks. See `README.md` for how it works
   `scripts/pre-push.test.ts` and `scripts/scan-terms.test.ts` test them.
 - `.github/workflows/ci.yml`: **`Sailplan checks`** runs `scripts/check.sh` on Ubuntu.
 - `.claude/settings.json`: enables agent-skills-kit's `kit-dev`, `kit-ci` and
-  `kit-testing`, and asks before pushes and PR changes. `.claude/project-profile.md`
-  holds this repo's facts for the kit's skills; `.claude/kit-candidates.md` lessons from
-  here that could improve the kit.
+  `kit-testing`, asks before pushes and PR changes, and allows `scripts/check.sh` and
+  `npm test` without asking. `.claude/project-profile.md` holds this repo's facts for the
+  kit's skills; `.claude/kit-candidates.md` lessons from here that could improve the kit.
 - `.claude/skills/`: procedures only this repo needs. `setup-change` covers adding or
   changing a setup in `config/setups.yaml`, `task-add` turning a PR into a task with a
   fair instruction, and `pipeline-change` a change to how tasks are built or graded.
@@ -58,6 +58,9 @@ PR's own hidden tests, and backtests its picks. See `README.md` for how it works
    evidence, say "not enough evidence".
 5. **Never name private repos, employers or people** in commits, PRs or files. This
    repo is public.
+6. **Every change to how the tool behaves goes through the `kit-dev:work-step` skill,**
+   however small (a one-line rule, a changed default): load it before the first edit. Use
+   the skill in `.claude/skills/` for that kind of change as well, if there is one.
 
 ## Before opening a PR
 

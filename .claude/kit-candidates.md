@@ -38,16 +38,5 @@ repo's note). Never delete a line, so its ID isn't reused. Lines in the older
 format (no ID) are still read; they get IDs when a harvest's report is applied.
 -->
 
-- KC-1 [open] 2026-12-16 (kit-dev:project-profile): **Check installs** shows a plugin is
-  installed and current, not that its skills load. A free, offline proof: run
-  `claude -p --plugin-dir <plugin> --output-format stream-json --verbose` with an
-  `ANTHROPIC_API_KEY` the API refuses, or with no network. Its first line
-  (`"subtype":"init"`) lists each plugin with its version, every skill and every agent, and
-  the request fails before anything is billed. Evidence: Sailplan plan step 1, Claude Code
-  2.1.345 in a Docker sandbox: all five kit plugins, 17 skills and 3 agents listed, "Invalid
-  API key", $0.
-- KC-2 [open] 2026-12-16 (kit-dev:wrap-up): A handoff that tells the next session to copy
-  something from another repo (a ruleset, a setting, a file) should say whether it was
-  seen to exist, and when. Evidence: Sailplan's step 0 handoff said to offer "a ruleset
-  like Keelson's"; `gh api` showed Keelson's `main` had no ruleset or branch protection, so
-  the choice went back to the owner.
+- KC-1 [covered kit#86] 2026-12-16 (kit-dev:project-profile): project-profile Check installs points to the no-cost startup check
+- KC-2 [covered kit#86] 2026-12-16 (kit-dev:wrap-up): wrap-up handoff: say whether it was seen to exist, and when

@@ -15,6 +15,25 @@ Bash for the repo scripts and the git hook. A command-line tool (`src/cli.ts`), 
 package, npm. One runtime dependency: `yaml`. It runs Docker (sandboxes, image builds)
 and git (reading target repos); `gh` is optional, for drafting a task from its PR.
 
+- **Published formats:** no schema files, and no version field in any format. The types are
+  in `src/types.ts`; the checks and the readers and writers are in `src/config.ts`
+  - Files people write: `config/setups.yaml` (`SetupsConfig`), `config/repos/<repo>.yaml`
+    (`RepoConfig`), and the plan file `plan` reads (its example, `docs/example-plan.yaml`,
+    is its only doc; `plan` in `src/cli.ts` checks it). Bad config is refused with the
+    file and the problem. Tests: `src/runner.test.ts` and `src/extras.test.ts` for
+    `setups.yaml`; none for the plan file or a repo file's fields
+  - Files the tool writes and reads back: `data/tasks/<repo>/<id>/task.yaml` (`Task`) and
+    `check.json` (`CheckResult`), and `data/runs.jsonl` (`RunRecord`, one JSON object a
+    line, only ever added to; no paid run has made one yet). `check.json` and
+    `runs.jsonl` are read without checking their fields, so a new field is missing from
+    older ones
+  - Output other programs can read: `recommend --json` (built in `src/cli.ts`; no doc or
+    test)
+  - What stands in for a version: hashes in `src/config.ts`. A changed task, setup or repo
+    build sets old checks and results aside, and `PIPELINE` is raised when tasks are built
+    or graded differently (`.claude/skills/pipeline-change/`). They don't cover a changed
+    field in the files themselves: there's no rule for that yet, so ask
+
 ## Run
 
 - **Start:** nothing to serve. The CLI runs and exits: `npm run -s sailplan -- --help`;
@@ -36,6 +55,12 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
 - **Quirks:** code may use only syntax Node can erase: no `enum`, `namespace` or
   parameter properties (the type check refuses them). `SAILPLAN_ROOT` points the code
   at another project root (the tests use it)
+- **Images:** one per task, built on this machine for its own platform and never pushed (no
+  registry). `config/repos/<repo>.Dockerfile` gives `sailplan/<repo>:<task>-<hash>-deps`;
+  `buildImage` in `src/sandbox.ts` adds the starting git commit on top and drops `-deps`
+  from the tag. `npm run -s sailplan -- check --repo <repo> --task <task>` builds it, and
+  so do `run` and `npm run e2e`. The only test of the image itself is `npm run e2e`, as
+  the image's own user (`agent`, uid 1000). Base images are pinned by tag, not digest
 
 ## Test
 
