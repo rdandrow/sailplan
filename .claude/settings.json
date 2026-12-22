@@ -1,5 +1,9 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(scripts/check.sh)",
+      "Bash(npm test)"
+    ],
     "ask": [
       "Bash(git push *)",
       "Bash(git -C * push)",
