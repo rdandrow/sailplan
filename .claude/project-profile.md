@@ -151,6 +151,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   - Anything that could let an agent see the grader, the real fix, git history or the
     internet (`CLAUDE.md` rule 3)
   - Any path that could spend money without `--max-usd` and `--yes` (rule 1)
+  - A claim backed by a simulated error rate: simulate it again on mixes and task counts
+    the PR's own grid leaves out, with more trials. PR 4's audit found 6% to 7% against a
+    promised 5%, with one equal setup beside others at the margin over 500 to 800 tasks
 - **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
   path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
 - **Report:** chat only. Posting it as a PR comment headed "Audit report" needs the

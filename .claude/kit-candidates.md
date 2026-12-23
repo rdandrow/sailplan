@@ -62,3 +62,9 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   covers mixes where that would show. The first simulation still missed real rates of 100%
   against 90%, where a standard interval was wrong 7% of the time; `/code-review` found it,
   so the procedure lists the extremes to cover.
+- KC-6 [open] 2026-12-23 (kit-dev:audit-pr): Section 4's table has no row for a claim that
+  rests on a simulation or a benchmark ("wrong at most 5% of the time"). Rerunning the
+  author's grid confirms it; the audit should run inputs the grid leaves out: larger sizes,
+  and mixes of the cases each tested alone. Evidence: Sailplan PR 4 claimed at most 5.2%
+  over 330 combinations; one equal setup beside one at the margin, at 500 to 800 tasks,
+  gave 6% to 7%, after three review rounds. Fits KC-5's procedure too.

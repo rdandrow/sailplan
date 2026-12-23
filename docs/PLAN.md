@@ -163,6 +163,8 @@ the same $200. Check the page again before linking.
 Every ceiling below is the most the runs could use, not an estimate, and comes out of the
 monthly credit.
 
+Before any run with `--repeats` above 1, do the follow-up on repeats (**Follow-ups**, below).
+
 **A. Calibration.** PR 126 with Sonnet, Opus and Sonnet with the kit: 3 runs, **$30 at
 most**. It's the one ready task where all five quality checks apply.
 
@@ -218,6 +220,7 @@ read anything before publishing it.
 | **Second repo**: `qa-evidence-toolkit` | The pilot passes B's "go on" test | **Required for an answer about the kit.** Up to 19 candidate PRs, mostly features. First count how many are newer than the kit |
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
+| **Repeats in `recommend` and `backtest`** | Before any run uses `--repeats` above 1, and as soon as two setups have different numbers of finished tries on a task (a broken try run again does it) | They call a task solved when most tries pass, however many each setup had, so a setup with more tries is held to a different standard: with invented runs, a setup whose first try passed and second failed showed "helps" in `compare` and 0 solved in `backtest`. `compare` evens the tries out (`countedRuns` in `src/compare.ts`); make these two do the same, through the `claim-change` skill, then take the limit out of the README |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |
