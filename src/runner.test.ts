@@ -25,13 +25,22 @@ put("config/repos/app.Dockerfile", "FROM scratch\n");
 config.saveTask(task, "Do it\n");
 const agents = setups.setups.slice(0, 2);
 
+const quality = (inputs: string) => ({ inputs, checks: {}, silenced: 0, settings: [], lines: 1, realLines: 1 });
+
 test("a task runs only once it is checked, unchanged since, and reviewed", () => {
   assert.match(notReady(task, repo)!, /hasn't been checked/);
-  const good = { inputs: config.checkInputs(task, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [] };
+  const good = { inputs: config.checkInputs(task, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [], quality: { before: {}, real: quality(config.qualityInputs(task, repo)) } };
   config.saveCheck(task, good);
   assert.equal(notReady(task, repo), null);
   assert.match(notReady({ ...task, instruction: "draft" }, repo)!, /draft/);
   assert.match(notReady(task, { ...repo, prepare: ["make"] })!, /changed since/);
+  const { quality: _, ...old } = good;
+  config.saveCheck(task, old);
+  assert.match(notReady(task, repo)!, /quality measured again/, "checked before quality was measured");
+  config.saveCheck(task, good);
+  const other = { ...repo, quality: { settings: ["pint.json"], checks: [] } };
+  assert.match(notReady(task, other)!, /quality measured again/);
+  assert.equal(config.taskHash(task, other), config.taskHash(task, repo), "changing a quality check doesn't set paid results aside");
   config.saveCheck(task, { ...good, ok: false, reason: "no" });
   assert.match(notReady(task, repo)!, /failed its check/);
   config.saveCheck(task, good);
@@ -138,6 +147,23 @@ test("bad config is refused with the file and the problem", () => {
   write("  - { name: b, agent: claude-code, enabled: true }\n");
   assert.throws(() => config.loadSetups(), /b: needs agent/);
   assert.throws(() => config.loadRepo("../x"), /isn't a valid repo name/);
+
+  const repoFile = (extra: string) => put("config/repos/app.yaml", `name: app\npath: app\nbranch: main\ndockerfile: app.Dockerfile\n${["overlay", "strip", "lockfiles", "sourceMatch", "backendMatch", "frontendMatch", "services", "prepare", "tests"].map((k) => `${k}: []`).join("\n")}\n${extra}`);
+  repoFile("");
+  assert.deepEqual(config.loadRepo("app").quality, { settings: [], checks: [] });
+  const checks = (...c: string[]) => repoFile(`quality: { settings: [pint.json], checks: [${c.join(", ")}] }\n`);
+  checks("{ tool: pint, needs: a, command: x }");
+  assert.equal(config.loadRepo("app").quality.checks.length, 1);
+  checks("{ tool: rubocop, needs: a, command: x }");
+  assert.throws(() => config.loadRepo("app"), /tool must be one of pint/);
+  checks("{ tool: pint, needs: ../a, command: x }");
+  assert.throws(() => config.loadRepo("app"), /pint needs a command, and a plain path/);
+  checks("{ tool: pint, needs: a }");
+  assert.throws(() => config.loadRepo("app"), /pint needs a command/);
+  checks("{ tool: pint, needs: a, command: x }", "{ tool: pint, needs: a, command: y }");
+  assert.throws(() => config.loadRepo("app"), /lists a tool twice/);
+  repoFile("quality: { settings: [../x], checks: [] }\n");
+  assert.throws(() => config.loadRepo("app"), /quality.settings must list plain paths/);
 });
 
 test("the proxy refuses any host that isn't on its list", async () => {

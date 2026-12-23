@@ -182,5 +182,46 @@
     "tests/frontend/pages/Admin/BlogPosts/EditConflict.test.ts::Edit page: the post changed since the form was loaded > saves the version along with an auto-save",
     "tests/frontend/pages/Admin/BlogPosts/EditConflict.test.ts::Edit page: the post changed since the form was loaded > sends the version it loaded, and shows the conflict error"
   ],
-  "unstable": []
+  "unstable": [],
+  "quality": {
+    "before": {
+      "pint": {
+        "issues": []
+      },
+      "prettier": {
+        "issues": []
+      },
+      "eslint": {
+        "issues": []
+      },
+      "types": {
+        "issues": []
+      }
+    },
+    "real": {
+      "inputs": "79938cf5865f",
+      "checks": {
+        "pint": {
+          "added": 0,
+          "why": ""
+        },
+        "prettier": {
+          "added": 0,
+          "why": ""
+        },
+        "eslint": {
+          "added": 0,
+          "why": ""
+        },
+        "types": {
+          "added": 0,
+          "why": ""
+        }
+      },
+      "lines": 100,
+      "silenced": 0,
+      "settings": [],
+      "realLines": 100
+    }
+  }
 }

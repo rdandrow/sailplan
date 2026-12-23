@@ -1,9 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_HOST, API_KEY, attempt, NOTHING_LOADED, promptFor, type Attempt } from "./agents.ts";
-import { appendRun, at, checkInputs, instruction, loadCheck, taskHash, UserError } from "./config.ts";
+import { appendRun, at, checkInputs, instruction, loadCheck, qualityInputs, taskHash, UserError } from "./config.ts";
 import { installExtras, resolveExtras, runSetupHash, unavailable } from "./extras.ts";
-import { agentPatch, existingTests, grade, score, visibleFailure } from "./grade.ts";
+import { agentPatch, existingTests, grade, measureQuality, score, visibleFailure } from "./grade.ts";
 import { buildImage, Sandbox } from "./sandbox.ts";
 import type { RepoConfig, RunRecord, Setup, SetupsConfig, Task } from "./types.ts";
 
@@ -15,6 +15,8 @@ export function notReady(task: Task, repo: RepoConfig): string | null {
   if (!check) return "hasn't been checked";
   if (check.inputs !== checkInputs(task, repo)) return "has changed since it was checked";
   if (!check.ok) return `failed its check: ${check.reason}`;
+  // Runs cost money, so none starts until its quality can be measured too.
+  if (check.quality?.real.inputs !== qualityInputs(task, repo)) return "needs its quality measured again (run check)";
   return task.instruction === "ready" ? null : "still has a draft instruction";
 }
 
@@ -95,7 +97,7 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
     outcome: a.status === "error" ? "error" : "fail", reason: a.reason, visible: a.status === "stopped",
     costUsd: a.costUsd, costMeasured: a.costMeasured, durationMs, turns: a.turns,
     testsPassed: 0, testsTotal: check.failToPass.length + check.passToPass.length,
-    pluginCommit, plugins: a.plugins, skills: a.skills, skillsUsed: a.skillsUsed,
+    quality: null, pluginCommit, plugins: a.plugins, skills: a.skills, skillsUsed: a.skillsUsed,
   };
   if (a.status !== "finished") return record;
   if (patch.length === 0) return { ...record, reason: "changed nothing", visible: true };
@@ -103,7 +105,8 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
     const existing = await existingTests(task, repo);
     const graded = await grade(image, task, repo, patch, `${name}.log`);
     const s = score(check, graded);
-    return { ...record, outcome: s.passed === s.total ? "pass" : "fail", reason: s.reason, visible: visibleFailure(graded, s, existing), testsPassed: s.passed };
+    const quality = graded.applied && check.quality ? await measureQuality(image, task, repo, check.quality.before, patch, check.quality.real.realLines, `${name}-quality.log`) : null;
+    return { ...record, quality, outcome: s.passed === s.total ? "pass" : "fail", reason: s.reason, visible: visibleFailure(graded, s, existing), testsPassed: s.passed };
   } catch (e) {
     return { ...record, outcome: "error", reason: `grading broke: ${(e as Error).message.slice(0, 200)}` };
   }

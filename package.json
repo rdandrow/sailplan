@@ -11,7 +11,7 @@
     "sailplan": "node src/cli.ts",
     "typecheck": "tsc -p .",
     "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
-    "e2e": "node src/e2e.ts rd-blog pr-38",
+    "e2e": "node src/e2e.ts rd-blog pr-38 && node src/e2e-quality.ts rd-blog pr-126",
     "check": "scripts/check.sh"
   },
   "dependencies": { "yaml": "2.9.1" },

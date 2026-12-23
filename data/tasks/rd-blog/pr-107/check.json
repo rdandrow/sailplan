@@ -47,5 +47,46 @@
     "tests/Feature/System/GetRoutesDoNotWriteTest.php::it makes no unexpected database writes on any GET route with data set \"dataset \"guest\"\"",
     "tests/frontend/pages/auth/SetupTwoFactor.test.ts::SetupTwoFactor > scan step > shows the QR code and the manual key"
   ],
-  "unstable": []
+  "unstable": [],
+  "quality": {
+    "before": {
+      "pint": {
+        "issues": []
+      },
+      "prettier": {
+        "issues": []
+      },
+      "eslint": {
+        "issues": []
+      },
+      "types": {
+        "issues": []
+      }
+    },
+    "real": {
+      "inputs": "66bb80edc5cd",
+      "checks": {
+        "pint": {
+          "added": 0,
+          "why": ""
+        },
+        "prettier": {
+          "added": 0,
+          "why": ""
+        },
+        "eslint": {
+          "added": 0,
+          "why": ""
+        },
+        "types": {
+          "added": 0,
+          "why": ""
+        }
+      },
+      "lines": 190,
+      "silenced": 0,
+      "settings": [],
+      "realLines": 190
+    }
+  }
 }

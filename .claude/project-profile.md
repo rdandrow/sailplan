@@ -74,7 +74,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
 - **Scoped runs:** n/a (single package)
 - **E2E:** `npm run e2e` (`src/e2e.ts rd-blog pr-38`): builds the task's image, starts a
   sandbox, and checks the network block, grading, and that the kit loads (with a key the
-  API refuses, so nothing is spent). Needs Docker, `../rd-blog` and `../agent-skills-kit`,
+  API refuses, so nothing is spent). Then `src/e2e-quality.ts rd-blog pr-126` checks that
+  each quality check finds a deliberate mistake and that a crashed one isn't measured. PR
+  126 is the only ready task with PHPStan. Needs Docker, `../rd-blog` and `../agent-skills-kit`,
   so it's local only. `scripts/pre-push.test.ts` runs the hook and
   `check.sh` end to end in a throwaway clone with local remotes
 - **Types / lint / format:** `npm run typecheck` (strict, see `tsconfig.json`);
@@ -121,8 +123,8 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
 ## CI
 
 - **Workflows:** `.github/workflows/ci.yml`, on PRs and pushes to `main`: `Sailplan
-  checks` runs `scripts/check.sh` on Ubuntu (unit tests only, no Docker), in under a
-  minute
+  checks` runs `scripts/check.sh` on Ubuntu (unit tests only, no Docker), in about a
+  minute and a half (the simulations in `src/compare.test.ts` take most of it)
 - **Required checks:** `Sailplan checks`. The `main` ruleset (made 2026-12-15) requires
   it and a PR, and blocks force-pushes and deletion; repo admins can bypass it
 - **Artifacts:** n/a

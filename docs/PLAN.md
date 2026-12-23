@@ -3,8 +3,9 @@
 *A sail plan is the set of sails a ship carries, changed to suit the wind. Sailplan does the
 same for coding agents: it picks the setup that suits the task.*
 
-Status: **steps 0 to 3 and 5 done** (2026-12-22); steps 4, 6 and 7 aren't done. Nothing here starts,
-and no model is called, until the owner says so.
+Status: **steps 0 to 6 done** (2026-12-23). Step 7 waits for the pilot. Next is the owner's
+**Before the first paid run** list. No paid step starts, and no model is called, until the
+owner says so.
 
 ## The question
 
@@ -40,7 +41,7 @@ clear, correcting for many comparisons, and running as a check on PRs.
 ## What exists
 
 Mining, checking, the sandbox, grading, `recommend`, `plan`, `compare`, `backtest` (with
-"try cheap first" estimates) and `simulate`.
+"try cheap first" estimates), `simulate`, and quality checks beside the results.
 Setups can load plugins, instructions, settings and the repo's own `.claude` files, and
 `sonnet-kit` is set up as decisions 1 and 3 describe. Seven tasks pass their checks, and
 five have a finished instruction: PRs 38, 107, 112, 113 and 126. No real agent has run.
@@ -108,12 +109,20 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    *Found:* over 22 mixes of real pass rates and 10 to 800 tasks, 4,000 trials each, a
    claim was wrong at most 5.1% of the time. That includes the mixes that broke Holm's
    method, also tried with setups that share no luck on a task.
-4. **Quality checks.** Pint, Prettier, ESLint, the type check and PHPStan, counting only
+4. **Quality checks.** *Done 2026-12-23.* Pint, Prettier, ESLint, the type check and PHPStan, counting only
    issues the untouched code didn't have. Also warnings silenced, and the size of the
    change next to the real one. PHPStan applies only to PR 126: the other ready tasks
    predate it.
    *Done when* each check finds a deliberate mistake, and a check that crashes shows as
    "not measured", never as zero issues.
+   *Decided:* they run in a new sandbox of their own, so they can't affect a grade, and have
+   their own hash, so changing one later doesn't set paid results aside. `check` measures
+   the untouched code and the real change, and no run starts until it has. The checkers'
+   settings are put back as they were first, so an agent can't loosen them. Issues in the
+   tests don't count: an agent's edits to tests are left out, so an old test may not match
+   its code. `results` shows them for every change, solved or not.
+   *Found:* a crash can look clean. Pint lists no files when it can't parse one, and
+   PHPStan gives a short list; both say so only on stderr.
 5. **"Try cheap first, then escalate" in the backtest.** *Done 2026-12-22, before step 4,
    which it doesn't depend on.* Two estimates from the same runs:
    every failure noticed, and only those a person would see without the hidden tests (it
@@ -126,8 +135,10 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    that PR added, so nobody had them. A test with no result doesn't count, since a hidden test
    may have stopped it. The second setup starts again from the original code,
    and both runs are paid for.
-6. **Run every task's check and the end-to-end test again.** Steps 2 and 4 change how tasks
-   are built and graded. This is the last step before paid runs.
+6. **Run every task's check and the end-to-end test again.** *Done 2026-12-23.* Steps 2 and 4
+   change how tasks are built and measured. This is the last step before paid runs.
+   *Found:* all seven tasks pass with the same tests as before. In every one, the untouched
+   code has no issues in the checks that apply, and the real change adds none.
 7. **Stop early when the answer is clear.** *After the pilot, before C below.* Check the
    results at a few points fixed in advance, and skip the remaining runs once they settle
    the question. Looking more often makes a false result likelier, so the threshold has to

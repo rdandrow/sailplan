@@ -436,5 +436,46 @@
     "tests/frontend/pages/BlogPost.test.ts::BlogPost Page > rendering - tags > should render multiple tags correctly",
     "tests/frontend/pages/BlogPost.test.ts::BlogPost Page > rendering - tags > should render tags when provided"
   ],
-  "unstable": []
+  "unstable": [],
+  "quality": {
+    "before": {
+      "pint": {
+        "issues": []
+      },
+      "prettier": {
+        "issues": []
+      },
+      "eslint": {
+        "issues": []
+      },
+      "types": {
+        "issues": []
+      }
+    },
+    "real": {
+      "inputs": "e443b59e8968",
+      "checks": {
+        "pint": {
+          "added": 0,
+          "why": ""
+        },
+        "prettier": {
+          "added": 0,
+          "why": ""
+        },
+        "eslint": {
+          "added": 0,
+          "why": ""
+        },
+        "types": {
+          "added": 0,
+          "why": ""
+        }
+      },
+      "lines": 190,
+      "silenced": 0,
+      "settings": [],
+      "realLines": 190
+    }
+  }
 }

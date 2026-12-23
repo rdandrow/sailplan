@@ -13,7 +13,7 @@ export function cells(setup: string, results: string, costUsd: number, extra: Pa
 export function record(extra: Partial<RunRecord> = {}): RunRecord {
   return {
     ...traits, at: "2026-01-01T00:00:00.000Z", repo: "app", task: "pr-1", taskHash: "t", setup: "cheap", setupHash: "s", repeat: 1,
-    outcome: "pass", reason: "", visible: false, costUsd: 1, costMeasured: true, durationMs: 1, turns: 1, testsPassed: 1, testsTotal: 1,
+    outcome: "pass", reason: "", visible: false, costUsd: 1, costMeasured: true, durationMs: 1, turns: 1, testsPassed: 1, testsTotal: 1, quality: null,
     pluginCommit: null, plugins: null, skills: null, skillsUsed: [], ...extra,
   };
 }
@@ -27,6 +27,7 @@ export const repo: RepoConfig = {
   name: "app", path: "/nowhere", branch: "main", dockerfile: "app.Dockerfile", overlay: ["tests"], strip: [".claude"],
   lockfiles: ["package-lock.json"], sourceMatch: ["src/**"], backendMatch: ["src/api/**"], frontendMatch: ["src/ui/**"],
   env: {}, services: [], prepare: [], tests: [{ match: "tests/**/*.test.js", command: "run {junit} {files}" }],
+  quality: { settings: [], checks: [] },
 };
 
 export const setups: SetupsConfig = {

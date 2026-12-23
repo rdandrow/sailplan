@@ -408,5 +408,46 @@
     "tests/frontend/pages/Admin/BlogPosts/Show.test.ts::Show Page > tags > should render all tags",
     "tests/frontend/pages/Admin/BlogPosts/Show.test.ts::Show Page > tags > should render tags with proper styling"
   ],
-  "unstable": []
+  "unstable": [],
+  "quality": {
+    "before": {
+      "pint": {
+        "issues": []
+      },
+      "prettier": {
+        "issues": []
+      },
+      "eslint": {
+        "issues": []
+      },
+      "types": {
+        "issues": []
+      }
+    },
+    "real": {
+      "inputs": "0f62edda75a3",
+      "checks": {
+        "pint": {
+          "added": 0,
+          "why": ""
+        },
+        "prettier": {
+          "added": 0,
+          "why": ""
+        },
+        "eslint": {
+          "added": 0,
+          "why": ""
+        },
+        "types": {
+          "added": 0,
+          "why": ""
+        }
+      },
+      "lines": 168,
+      "silenced": 0,
+      "settings": [],
+      "realLines": 168
+    }
+  }
 }

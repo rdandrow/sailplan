@@ -15,7 +15,8 @@ repos, or "not enough evidence" when there aren't enough.
 3. **Run** each agent setup on the code as it was before the PR. A setup is a model and
    effort level, and can add plugins (such as a skills kit, as it was before the PR),
    instructions, settings and the repo's own `.claude` files. Each run records which
-   plugins and skills loaded, and which skills the agent used.
+   plugins and skills loaded, which skills the agent used, and what the repo's own code
+   checks say about the change.
 4. **Recommend** the cheapest setup that is shown to be good enough for that kind of task.
 5. **Compare** setups: does a change to one help, hurt or make no real difference?
 6. **Backtest**: would following the recommendations have beaten always using one setup?
@@ -76,6 +77,15 @@ comparisons made in other commands. The range shown beside an answer is for that
 `backtest` also estimates **trying a cheap setup first**, for each pair. The realistic
 figure counts only failures a person would see without the hidden tests.
 
+`results` also shows **code quality**: the issues each setup's changes added, by the repo's own
+checks (for `rd-blog`: Pint, Prettier, ESLint, the type check and PHPStan), the warnings they
+silenced, and their size next to the real change's. It's there to read, not to rank: it never
+affects a pick, and isn't tested for chance.
+
+- Only issues the starting code didn't have count, and none in the tests.
+- A check that crashed says "not measured", never zero.
+- The checkers' settings are put back as they were first, so a change can't loosen them.
+
 ## What keeps the results honest
 
 - **No peeking.** The sandbox has no git history, no remote, and can reach only the model
@@ -89,7 +99,12 @@ figure counts only failures a person would see without the hidden tests.
 
 ## Known limits
 
-- Passing the PR's tests isn't the same as good code. Nothing here reads for quality.
+- Passing the PR's tests isn't the same as good code. The quality checks catch what a tool
+  can, and nothing here reads the code.
+- An issue already in a file counts as new if the change renames that file. "Warnings
+  silenced" counts comments that turn a check off, not other ways around one, such as a cast.
+- An agent that removes lines from `.gitignore` can put built files in its change, which then
+  doesn't apply, and the run fails.
 - The instructions decide how fair a task is. A test can demand something the instruction
   forgot to say, which would fail every setup alike.
 - "Try cheap first" combines separate runs: the dearer setup is assumed to start again from
@@ -119,7 +134,7 @@ each repo), `data/tasks/` (tasks, instructions and checks), `data/runs.jsonl` (r
 
 `npm run check` (`scripts/check.sh`) runs every check: types, tests, ShellCheck,
 `actionlint`, and scans for machine paths and private names. `npm run e2e` proves the
-sandbox and grading on a real task, free. Licensed Apache-2.0.
+sandbox, grading and quality checks on real tasks, free. Licensed Apache-2.0.
 
 ## Similar tools
 
