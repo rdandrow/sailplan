@@ -14,7 +14,9 @@ published (`CLAUDE.md` rule 4).
 3. **Give every claim one shared error budget.** Count the comparisons and the looks at the
    data, and correct for both. Don't correct two kinds of claim separately, each at 5%:
    together they can reach 10%. Leave a comparison out of the count only for a reason that
-   doesn't depend on who passed.
+   doesn't depend on who passed. A method that eases later tests once earlier ones pass
+   (Holm's) is safe only when one kind of claim is made: beside a second kind, the eased
+   share comes on top of what that kind spends.
 4. **Simulate the error rate, and make it a test.** Use invented results with known pass
    rates and a fixed seed, and count a trial as wrong if any claim in it is false. Cover:
    - every claim at the edge where it becomes false: equal rates, and gaps of exactly the
@@ -23,7 +25,8 @@ published (`CLAUDE.md` rule 4).
      intervals are too narrow there, so back them with an exact test
    - setups with different numbers of tries on a task
    - several comparisons at once, with some equal and some at the margin
-   - from 10 to several hundred tasks: the worst rate is often in the middle
+   - from 10 to 800 tasks: the worst rate is often in the middle, and for one equal setup
+     beside others at the margin it was at 500 to 800
 
    The test allows 5% plus what chance adds over its trials. Then run once with several
    times the trials, and put the worst rate in the PR.

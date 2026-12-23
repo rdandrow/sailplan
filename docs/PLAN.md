@@ -91,20 +91,23 @@ None of these costs money or needs an API key. Each one ends with its own tests 
 3. **`compare A B`.** *Done 2026-12-22.* The two setups on the same tasks: solved by both, one or neither,
    cost, and whether the difference could be chance. It lists every way the setups differ,
    and warns when the kit never loaded. When it makes several comparisons at once, it
-   corrects for that (Holm's method), so one lucky result doesn't look real.
+   corrects for that, so one lucky result doesn't look real.
    *Done when* it answers "helps", "hurts", "no real difference" or "can't tell yet", and
    simulated data shows it's wrong no more than about 5% of the time when it claims
    something, with one comparison or many.
    *Decided:* the first setup named is the baseline, and each other one is compared with
-   it. "Helps" and "hurts" use McNemar's exact test with Holm's method. "No real
+   it. "Helps" and "hurts" use McNemar's exact test. "No real
    difference" means the gap is shown to be under `marginPoints` both ways, by an interval
-   and an exact test (the interval alone was wrong 7% of the time near 100%). It's held to
-   5% divided by the number of comparisons with no easing, because easing both kinds of
-   claim could spend the 5% twice. Pairs with fewer than `minTasks` shared tasks aren't
+   and an exact test (the interval alone was wrong 7% of the time near 100%). Every claim is
+   held to 5% divided by the number of comparisons, with no easing once another comparison
+   has passed. Holm's method, which eases "helps" and "hurts" that way, was tried first: with
+   one setup equal to the baseline and others exactly at the margin, the two kinds of claim
+   each spent their share, and a claim was wrong 6% to 7% of the time over 500 to 800 tasks. Pairs with fewer than `minTasks` shared tasks aren't
    tested. Each task counts the same number of finished tries for both setups: a task is solved when most tries pass, so
    unequal tries would hold the two to different standards.
-   *Found:* over 22 mixes of real pass rates and 10 to 600 tasks, 4,000 trials each, a
-   claim was wrong at most 5.2% of the time.
+   *Found:* over 22 mixes of real pass rates and 10 to 800 tasks, 4,000 trials each, a
+   claim was wrong at most 5.1% of the time. That includes the mixes that broke Holm's
+   method, also tried with setups that share no luck on a task.
 4. **Quality checks.** Pint, Prettier, ESLint, the type check and PHPStan, counting only
    issues the untouched code didn't have. Also warnings silenced, and the size of the
    change next to the real one. PHPStan applies only to PR 126: the other ready tasks

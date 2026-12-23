@@ -70,9 +70,8 @@ same number of tries each:
 | **can't tell yet** | Not enough evidence for any of the others |
 
 At most about 5% of the time is any claim from one `compare` wrong, however many setups it
-names: it corrects for that (Holm's method for helps and hurts, an equal split for no real
-difference). It can't know about comparisons made in other
-commands. The range shown beside an answer is for that pair on its own.
+names: every claim is held to 5% divided by the number of comparisons. It can't know about
+comparisons made in other commands. The range shown beside an answer is for that pair on its own.
 
 `backtest` also estimates **trying a cheap setup first**, for each pair. The realistic
 figure counts only failures a person would see without the hidden tests.

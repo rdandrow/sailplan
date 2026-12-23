@@ -96,19 +96,6 @@ function binomial(n: number, p: number, limit: number, each: (k: number, chance:
   }
 }
 
-// Holm's correction for several tests at once: the smallest p-value has to pass
-// alpha / m, the next alpha / (m - 1), and so on, stopping at the first that doesn't.
-// The chance of any false result among them stays at alpha. True for each that passes.
-export function holm(ps: readonly number[], alpha: number): boolean[] {
-  const passed = new Array<boolean>(ps.length).fill(false);
-  const order = ps.map((p, i) => ({ p, i })).sort((a, b) => a.p - b.p);
-  for (const [rank, { p, i }] of order.entries()) {
-    if (p > alpha / (ps.length - rank)) break;
-    passed[i] = true;
-  }
-  return passed;
-}
-
 export function mean(values: readonly number[]): number {
   return values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length;
 }

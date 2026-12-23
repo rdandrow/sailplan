@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { compareSetups as compareRuns, countedRuns, differences, loadedNote, type Verdict } from "./compare.ts";
 import { cells, policy, record, setups } from "./fixtures.ts";
 import type { Cell } from "./recommend.ts";
-import { gapBelow, holm, seeded, signTest, upperZ } from "./stats.ts";
+import { gapBelow, seeded, signTest, upperZ } from "./stats.ts";
 import type { RunRecord, Setup } from "./types.ts";
 
 const runsOf = (cs: readonly Cell[]): RunRecord[] => cs.map((c) => record({ ...c, outcome: c.passed ? "pass" : "fail" }));
@@ -24,13 +24,6 @@ test("the sign test matches binomial tables", () => {
 
 test("the normal cut-offs match published tables", () => {
   for (const [p, z] of [[0.05, 1.6449], [0.025, 1.96], [0.005, 2.5758], [0.0005, 3.2905]] as const) assert.ok(Math.abs(upperZ(p) - z) < 1e-4, `${p}`);
-});
-
-test("Holm's method tests the strongest result hardest, and stops at the first that fails", () => {
-  // Holm's thresholds for four tests at 5%: 0.0125, 0.0167, 0.025, 0.05.
-  const r = holm([0.01, 0.04, 0.03, 0.005], 0.05);
-  assert.deepEqual(r, [true, false, false, true]);
-  assert.deepEqual(holm([0.02, 0.04], 0.05), [true, true], "the second is held to 5%, not 2.5%");
 });
 
 test("the exact margin test matches the binomial where it reduces to one", () => {
@@ -109,6 +102,15 @@ test("a result that would count alone doesn't when it's one of many comparisons"
   assert.deepEqual([a!.verdict, a!.compared], ["can't tell yet", 4]);
 });
 
+test("a result isn't held to an easier standard because another comparison passed", () => {
+  // Against cheap, a wins 12 tasks to 0 (p = 0.0005) and b wins 6 to 0 (p = 0.031). With two
+  // comparisons each has to pass 2.5%. Easing b to 5% once a has passed (Holm's method) would
+  // add to what "no real difference" may spend, and the two together passed 5%.
+  const data = [...cells("cheap", zeros(12) + ones(18), 1), ...cells("a", ones(30), 1), ...cells("b", ones(6) + zeros(6) + ones(18), 1)];
+  assert.equal(compareSetups(data, "cheap", ["b"], policy)[0]!.verdict, "helps");
+  assert.deepEqual(compareSetups(data, "cheap", ["a", "b"], policy).map((c) => c.verdict), ["helps", "can't tell yet"]);
+});
+
 // Invented results with known pass rates. One draw per task is shared by every setup half
 // the time, so a hard task is hard for everyone, as in simulate.ts.
 function invent(random: () => number, tasks: number, rates: Record<string, number>): Cell[] {
@@ -147,6 +149,16 @@ test("simulated: a claim is wrong no more than about 5% of the time, for one com
     const rate = falseClaims(tasks, base, others, 1000);
     // 5%, plus what chance adds over 1000 trials (about two standard errors).
     assert.ok(rate <= 0.065, `${tasks} tasks, ${base} against ${others.join(", ")}: ${rate}`);
+  }
+});
+
+test("simulated: an equal setup beside ones at the margin doesn't spend the 5% twice", () => {
+  // One kind of claim can be wrong about the equal setup and another about those at the
+  // margin, so the two budgets add. It shows only with several hundred tasks: with Holm's
+  // easing these came to 6% to 7%.
+  for (const [tasks, others] of [[600, [0.5, 0.4]], [800, [0.5, 0.4, 0.4, 0.6, 0.6]]] as const) {
+    const rate = falseClaims(tasks, 0.5, [...others], 1000);
+    assert.ok(rate <= 0.065, `${tasks} tasks, 0.5 against ${others.join(", ")}: ${rate}`);
   }
 });
 

@@ -1,6 +1,6 @@
 import { byTask, summarize, toCells, type Policy } from "./recommend.ts";
 import { notLoaded } from "./runner.ts";
-import { gapBelow, holm, pairedDifference, signTest, upperZ } from "./stats.ts";
+import { gapBelow, pairedDifference, signTest, upperZ } from "./stats.ts";
 import type { RunRecord, Setup } from "./types.ts";
 
 // The chance of any wrong claim in one command, however many comparisons it makes.
@@ -43,11 +43,12 @@ export function countedRuns(runs: readonly RunRecord[], a: string, b: string): R
 
 // Does each setup solve more tasks than the baseline?
 //
-// "helps" and "hurts" come from McNemar's exact test, with Holm's correction across the
-// comparisons. "no real difference" means the gap is shown to be under the margin both
-// ways, by an interval and by an exact test. That claim is held to ALPHA / comparisons
-// throughout, without Holm's easing: the two kinds of claim share one error budget, and
-// easing both could spend it twice. compare.test.ts simulates how often a claim is wrong.
+// "helps" and "hurts" come from McNemar's exact test. "no real difference" means the gap is
+// shown to be under the margin both ways, by an interval and by an exact test. Every claim
+// is held to ALPHA / comparisons, with no easing once another comparison has passed (Holm's
+// method): the two kinds of claim share one error budget, and easing even one of them let
+// an equal setup and one at the margin spend it twice, 6% to 7% in all over 500 to 800
+// tasks. compare.test.ts simulates how often a claim is wrong.
 export function compareSetups(runs: readonly RunRecord[], baseline: string, others: readonly string[], policy: Policy): Comparison[] {
   const pairs = others.map((setup) => {
     const on = byTask(toCells(countedRuns(runs, setup, baseline)));
@@ -63,10 +64,9 @@ export function compareSetups(runs: readonly RunRecord[], baseline: string, othe
   // Whether a pair has enough tasks doesn't depend on who solved them, so leaving the
   // others out of the correction can't favor a lucky result.
   const tested = pairs.filter((p) => p.tasks >= policy.minTasks);
-  const passes = holm(tested.map((p) => p.p), ALPHA);
-  const uneven = new Set(tested.filter((_, i) => passes[i]).map((p) => p.setup));
   const margin = policy.marginPoints / 100;
   const level = ALPHA / tested.length;
+  const uneven = new Set(tested.filter((p) => p.p <= level).map((p) => p.setup));
 
   return pairs.map(({ results, ...pair }) => {
     const { diff, low, high } = pairedDifference(results, upperZ(ALPHA / 2));
