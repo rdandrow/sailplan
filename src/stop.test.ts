@@ -1,9 +1,9 @@
 // In a file of its own: once the tool is stopped, it stays stopped.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { tryRun } from "./exec.ts";
+import { interrupt, tryRun } from "./exec.ts";
 import { repo } from "./fixtures.ts";
-import { Sandbox, stop, stopping, whole } from "./sandbox.ts";
+import { onCtrlC, Sandbox, stop, stopping, whole } from "./sandbox.ts";
 
 test("Ctrl-C doesn't reach the commands it runs, so none is cut short before the tool knows", async () => {
   const group = Number((await tryRun("sh", ["-c", "ps -o pgid= -p $$"])).stdout);
@@ -21,4 +21,20 @@ test("work that was going on when the tool stopped gives no result", async () =>
   finish("0 tests passed");
   await assert.rejects(cut, /stopped before it finished/);
   await assert.rejects(Sandbox.start("none", repo), /stopped before it started/);
+});
+
+test("one Ctrl-C that npm passes on twice only stops, and a later one quits", () => {
+  const act = onCtrlC();
+  assert.deepEqual([act(5000), act(5001), act(5999), act(6000)], ["stop", "ignore", "ignore", "exit"]);
+});
+
+test("stopping ends a command that can be stopped, with what it started, and no other", async () => {
+  const started = Date.now();
+  const build = tryRun("sh", ["-c", "sleep 20 & wait"], { stoppable: true });
+  const other = tryRun("sh", ["-c", "sleep 1; echo finished"]);
+  await new Promise((r) => setTimeout(r, 200));
+  interrupt();
+  assert.notEqual((await build).code, 0);
+  assert.equal((await other).stdout.toString(), "finished\n");
+  assert.ok(Date.now() - started < 10_000);
 });

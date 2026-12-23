@@ -1,13 +1,21 @@
 import { spawn } from "node:child_process";
 
 export type Result = { code: number; stdout: Buffer; stderr: string; timedOut: boolean };
-export type Options = { input?: Buffer | string; timeoutMs?: number; cwd?: string; env?: Record<string, string> };
+export type Options = { input?: Buffer | string; timeoutMs?: number; stoppable?: boolean; cwd?: string; env?: Record<string, string> };
+
+const running = new Set<number>();
+// Ends the commands marked stoppable, with anything they started. The others are left to
+// finish, because the tool has to know what they did before it can clean up after them.
+export function interrupt(): void {
+  for (const pid of running) try { process.kill(-pid, "SIGTERM"); } catch { /* it just ended */ }
+}
 
 export function tryRun(command: string, args: readonly string[], options: Options = {}): Promise<Result> {
   return new Promise((done, fail) => {
     const child = spawn(command, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ["pipe", "pipe", "pipe"],
       // Its own process group, so Ctrl-C reaches only this process, which then stops in order.
       detached: true });
+    if (options.stoppable && child.pid) running.add(child.pid);
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     let timedOut = false;
@@ -18,6 +26,7 @@ export function tryRun(command: string, args: readonly string[], options: Option
     child.stdin.on("error", () => {});
     child.on("error", (e) => { clearTimeout(timer); fail(e); });
     child.on("close", (code) => {
+      if (child.pid) running.delete(child.pid);
       clearTimeout(timer);
       done({ code: code ?? 1, stdout: Buffer.concat(out), stderr: Buffer.concat(err).toString(), timedOut });
     });

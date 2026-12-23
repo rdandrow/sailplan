@@ -72,6 +72,8 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
     if (extras instanceof Error) {
       // A broken run, recorded like any other, so the runs after it still go ahead.
       a = { status: "error", reason: `couldn't set up ${setup.name}: ${extras.message.slice(0, 200)}`, costUsd: 0, costMeasured: true, turns: null, transcript: "", ...NOTHING_LOADED, skillsUsed: [] };
+    } else if (stopping()) {
+      a = { status: "error", reason: "stopped before the agent started", costUsd: 0, costMeasured: true, turns: null, transcript: "", ...NOTHING_LOADED, skillsUsed: [] };
     } else {
       pluginCommit = extras.pluginCommit;
       const begin = Date.now();

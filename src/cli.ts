@@ -12,7 +12,7 @@ import { draftInstruction, mine } from "./mine.ts";
 import { summarizeQuality, unmeasured } from "./quality.ts";
 import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
 import { notReady, pending, requireKey, runAll, worstCase } from "./runner.ts";
-import { buildImage, closeAll, stop, stopping } from "./sandbox.ts";
+import { buildImage, closeAll, onCtrlC, stop, stopping } from "./sandbox.ts";
 import { simulate } from "./simulate.ts";
 import { LAYERS, SIZES, TYPES, QUALITY_TOOLS, type CheckResult, type Quality, type RunRecord, type Setup, type Traits } from "./types.ts";
 
@@ -398,12 +398,16 @@ const commands: Record<string, () => Promise<void> | void> = {
   },
 };
 
-// The command is left to finish, so a run that was paid for is still recorded. It can't take
-// long with its containers gone, but it isn't waited for forever. A second Ctrl-C ends it now.
-process.once("SIGINT", () => {
-  console.error("\nStopping and removing containers...");
-  process.once("SIGINT", () => process.exit(130));
-  void stop().finally(() => setTimeout(() => process.exit(130), 10_000).unref());
+// The command is left to finish, so a run that was paid for is still recorded and nothing is
+// left in Docker. With its containers gone it can't take long, but it isn't waited for forever.
+const ctrlC = onCtrlC();
+process.on("SIGINT", () => {
+  const act = ctrlC(Date.now());
+  if (act === "exit") process.exit(130);
+  if (act === "ignore") return;
+  console.error("\nStopping and removing containers... (Ctrl-C again to quit without waiting)");
+  setTimeout(() => process.exit(130), 60_000).unref();
+  void stop();
 });
 
 const command = positionals[0];
@@ -417,5 +421,5 @@ else {
     if (!stopping()) console.error(e instanceof UserError ? e.message : e);
     process.exitCode = 1;
   }
-  if (stopping()) process.exit(130);
+  if (stopping()) { await stop(); process.exit(130); }
 }

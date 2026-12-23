@@ -3,7 +3,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmS
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { at, checkInputs } from "./config.ts";
-import { run, tryRun, type Options, type Result } from "./exec.ts";
+import { interrupt, run, tryRun, type Options, type Result } from "./exec.ts";
 import type { RepoConfig, Task } from "./types.ts";
 
 const PROXY_IMAGE = "node:22-bookworm-slim";
@@ -49,7 +49,7 @@ export async function buildImage(task: Task, repo: RepoConfig, claudeCodeVersion
     for (const path of repo.strip) rmSync(join(dir, path), { recursive: true, force: true });
     const inner = `${tag}-deps`;
     await docker(["build", "-q", "--label", LABEL, "-f", at("config", "repos", repo.dockerfile),
-      "--build-arg", `CLAUDE_CODE_VERSION=${claudeCodeVersion}`, "-t", inner, dir], { timeoutMs: 30 * 60_000 });
+      "--build-arg", `CLAUDE_CODE_VERSION=${claudeCodeVersion}`, "-t", inner, dir], { timeoutMs: 30 * 60_000, stoppable: true });
     // One starting commit, so an agent can use git and its changes can be read back.
     const commit = "git init -q && git config user.name sandbox && git config user.email sandbox@localhost && git add -A && git commit -qm start";
     await docker(["build", "-q", "--label", LABEL, "-t", tag, "-"], { input: `FROM ${inner}\nRUN ${commit}\n` });
@@ -83,13 +83,27 @@ export async function rootTar(hostDir: string, name: string): Promise<Buffer> {
   }
 }
 
-let stopped = false;
+let stopped: Promise<void> | null = null;
 // Set when the owner stops the tool. What a sandbox gives after that is cut short, so it
 // must not count as a result.
-export const stopping = () => stopped;
+export const stopping = () => stopped !== null;
+// Resolves once every sandbox that was open is gone. One that was still starting cleans up
+// after itself, so wait for the work that started it too.
 export function stop(): Promise<void> {
-  stopped = true;
-  return closeAll();
+  if (!stopped) {
+    stopped = Promise.resolve().then(closeAll);
+    interrupt();
+  }
+  return stopped;
+}
+// What to do on each Ctrl-C. Under npm one arrives twice, about a millisecond apart, so only
+// a later one means "don't wait".
+export function onCtrlC(): (now: number) => "stop" | "ignore" | "exit" {
+  let first: number | null = null;
+  return (now) => {
+    if (first === null) { first = now; return "stop"; }
+    return now - first < 1000 ? "ignore" : "exit";
+  };
 }
 // Runs work whose result would be wrong if the tool was stopped part way.
 export async function whole<T>(work: Promise<T>): Promise<T> {
@@ -124,14 +138,21 @@ export class Sandbox {
     }
   }
 
+  // Between the steps of starting: what stop() removed can't include the step under way.
+  #goOn(): void {
+    if (stopped) throw new Error("stopped while it was starting");
+  }
+
   async #run(name: string, args: readonly string[]): Promise<void> {
     this.#containers.push(`${this.#id}-${name}`);
     await docker(["run", "-d", "--label", LABEL, "--name", `${this.#id}-${name}`, "--network", this.#id, "--network-alias", name, ...args]);
+    this.#goOn();
   }
 
   async #start(image: string, repo: RepoConfig, allowHosts: string[], secretEnv: string[]): Promise<void> {
     await docker(["network", "create", "--internal", "--label", LABEL, this.#id]);
     this.#network = true;
+    this.#goOn();
     const envArgs = (env: Record<string, string>) => Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
     for (const s of repo.services) await this.#run(s.name, [...envArgs(s.env), s.image]);
 

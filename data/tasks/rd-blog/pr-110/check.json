@@ -3,7 +3,6 @@
   "ok": true,
   "reason": "",
   "failToPass": [
-    "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it generates unique slugs for duplicate titles",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Editing` → it lets master admins unpublish another admins post without taking it over",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Editing` → it rejects a save from a form loaded before the post changed",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Viewing` → it allows admin users to view their own blog post details",
@@ -59,6 +58,7 @@
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it allows admin users to view create blog post form",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it denies member users from creating blog posts",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it generates slug automatically from title",
+    "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it generates unique slugs for duplicate titles",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Deletion` → it allows admin users to delete their own blog post",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Deletion` → it denies admin users from deleting other admins posts",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Deletion` → it denies master admins from deleting other admins posts",

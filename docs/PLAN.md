@@ -3,8 +3,8 @@
 *A sail plan is the set of sails a ship carries, changed to suit the wind. Sailplan does the
 same for coding agents: it picks the setup that suits the task.*
 
-Status: **steps 0 to 6 done** (2026-12-23). Step 7 waits for the pilot. Next is the owner's
-**Before the first paid run** list. No paid step starts, and no model is called, until the
+Status: **steps 0 to 6 done** (2026-12-23). Step 7 waits for the pilot. Next is
+**Before the first paid run**: one small PR, then the owner's list. No paid step starts, and no model is called, until the
 owner says so.
 
 ## The question
@@ -141,7 +141,8 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    and both runs are paid for.
 6. **Run every task's check and the end-to-end test again.** *Done 2026-12-23.* Steps 2 and 4
    change how tasks are built and measured. This is the last step before paid runs.
-   *Found:* all seven tasks pass with the same tests as before. In every one, the untouched
+   *Found:* all seven tasks pass with the same tests as before, after one re-check had moved a
+   flaky test in PR 110 (see **Before the first paid run**). In every one, the untouched
    code has no issues in the checks that apply, and the real change adds none.
 7. **Stop early when the answer is clear.** *After the pilot, before C below.* Check the
    results at a few points fixed in advance, and skip the remaining runs once they settle
@@ -151,6 +152,13 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    saves.
 
 ## Before the first paid run
+
+**First, a small PR: stop a flaky test from failing good work.** `rd-blog`'s "it generates
+unique slugs for duplicate titles" reads two posts back in no set order, and expects one.
+It failed once in step 6's three re-checks, on PR 110's untouched code, and never in 240 runs on
+its own. PRs 112 and 113 are graded with it too, so one unlucky run would count a right answer
+as wrong. A check that runs the starting code twice, and a list of tests a repo's grading leaves
+out, would cover it. It changes grading, so use `pipeline-change` and raise `PIPELINE`.
 
 The owner does these **after step 6 and before calibration**. Nothing earlier needs them.
 

@@ -78,3 +78,9 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   no type errors (`/code-review` found that one). Planting one known mistake and requiring
   the checker to report it settles whether it really checked; reading error numbers didn't. Also restore the checker's
   settings from the base before measuring a change, or the change can loosen them.
+- KC-8 [open] 2026-12-23 (kit-dev:run-locally): Test how a command-line tool stops, with real
+  signals sent to its whole process group, at each stage of its work. Two traps: `npm run`
+  passes Ctrl-C on, so the tool gets it twice about a millisecond apart, and child commands get
+  it too, so work cut short can be read as a finished result. Evidence: Sailplan plan step 4.
+  A second-signal "quit now" handler passed its tests and would have quit on every first
+  Ctrl-C under npm, before recording what a paid run cost. `/code-review` found it.
