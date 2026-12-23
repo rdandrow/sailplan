@@ -101,7 +101,7 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    and an exact test (the interval alone was wrong 7% of the time near 100%). It's held to
    5% divided by the number of comparisons with no easing, because easing both kinds of
    claim could spend the 5% twice. Pairs with fewer than `minTasks` shared tasks aren't
-   tested. Only tries both setups finished count: a task is solved when most tries pass, so
+   tested. Each task counts the same number of finished tries for both setups: a task is solved when most tries pass, so
    unequal tries would hold the two to different standards.
    *Found:* over 22 mixes of real pass rates and 10 to 600 tasks, 4,000 trials each, a
    claim was wrong at most 5.2% of the time.
@@ -120,7 +120,8 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    one.
    *Decided:* each run records whether its failure was visible. A broken test counts only if
    its file was in the starting code: PR 38's five "passed before" tests are all in a file
-   that PR added, so nobody had them. The second setup starts again from the original code,
+   that PR added, so nobody had them. A test with no result doesn't count, since a hidden test
+   may have stopped it. The second setup starts again from the original code,
    and both runs are paid for.
 6. **Run every task's check and the end-to-end test again.** Steps 2 and 4 change how tasks
    are built and graded. This is the last step before paid runs.

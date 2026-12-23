@@ -60,7 +60,7 @@ test("perfect scores need enough tasks before they count as no real difference",
   assert.equal(one(ones(29), ones(29)).verdict, "no real difference");
 });
 
-test("setups are compared only on the tries both finished", () => {
+test("setups are compared on equal numbers of finished tries", () => {
   const run = (setup: string, i: number, repeat: number, outcome: RunRecord["outcome"]) => record({ setup, task: `t${i}`, repeat, outcome });
   // Both solve every first try. Only the kit has a second, and it always fails.
   const extra = Array.from({ length: 30 }, (_, i) => [run("cheap", i, 1, "pass"), run("kit", i, 1, "pass"), run("kit", i, 2, "fail")]).flat();
@@ -68,6 +68,10 @@ test("setups are compared only on the tries both finished", () => {
   // A broken try isn't a finished one.
   assert.equal(compareRuns([run("cheap", 1, 1, "error"), run("kit", 1, 1, "pass")], "cheap", ["kit"], policy)[0]!.tasks, 0);
   assert.equal(countedRuns(extra, "cheap", "kit").length, 60);
+  // Which try broke doesn't matter: each still has one that finished. The earliest is kept,
+  // whatever order they were stored in.
+  const broken = [run("cheap", 1, 1, "pass"), run("cheap", 1, 2, "error"), run("kit", 1, 3, "fail"), run("kit", 1, 1, "error"), run("kit", 1, 2, "pass")];
+  assert.deepEqual(countedRuns(broken, "cheap", "kit").map((r) => [r.setup, r.repeat]), [["cheap", 1], ["kit", 2]]);
 });
 
 test("each of the four answers is given when it should be", () => {

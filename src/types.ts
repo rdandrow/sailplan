@@ -113,7 +113,7 @@ export type RunRecord = Traits & {
   outcome: "pass" | "fail" | "error";
   reason: string;
   // A failure a person would notice without the hidden tests: it ran out of time or money,
-  // changed nothing, doesn't build, or broke a test the repo already had.
+  // changed nothing, doesn't build, or made a test the repo already had fail.
   visible: boolean;
   costUsd: number;
   // False when the run was cut off before it reported a cost, and the cap is used instead.

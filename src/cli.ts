@@ -335,7 +335,7 @@ const commands: Record<string, () => Promise<void> | void> = {
       say("\nTrying a cheaper setup first, then a dearer one from the same start if it fails (solved, cost per task):\n");
       table([["first", "then", "always the second", "realistic: only visible failures noticed", "if every failure were noticed", "failures visible"],
         ...b.escalations.map((e) => [e.first, e.then, cell(e.alwaysThen, e.tasks), cell(e.visibleOnly, e.tasks), cell(e.everyFailure, e.tasks), `${e.visible} of ${e.failures}`])]);
-      say("\nVisible: it ran out of time or money, changed nothing, doesn't build, or broke a test the repo\nalready had. These are estimates from separate runs, and none of the gaps is tested for chance.");
+      say("\nVisible: it ran out of time or money, changed nothing, doesn't build, or made a test the\nrepo already had fail (one that couldn't run isn't counted). These are estimates from separate runs, and none of the gaps is tested for chance.");
     }
     noteUnchecked(unchecked);
   },

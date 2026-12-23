@@ -112,7 +112,8 @@ export function score(check: CheckResult, graded: Graded): Score {
 // doesn't build, or it broke a test they had. existing: the test files in the starting
 // code. A PR's tests can include ones that passed before it but that it added itself, and
 // nobody had those. A new test in a file that already existed still counts. A test with no
-// result doesn't: a hidden test may have stopped the runner before it.
+// result doesn't: the hidden tests replace whole files, so one of them may have stopped it. That
+// misses an agent that breaks the tests so badly that they can't load.
 export function visibleFailure(graded: Graded, s: Score, existing: ReadonlySet<string>): boolean {
   if (!graded.applied) return false;
   return !graded.prepared || s.broke.some((name) => graded.results.get(name) === false && existing.has(name.split("::")[0]!));

@@ -29,14 +29,16 @@ export type Comparison = {
   cost: { baseline: number; setup: number };
 };
 
-// The runs a comparison of two setups rests on: the tries both of them finished. A setup
-// solves a task when most of its tries pass, so with more tries than the other it would be
-// held to a different standard.
+// The runs a comparison of two setups rests on: for each task, the same number of finished
+// tries of each, the earliest first. A setup solves a task when most of its tries pass, so
+// with more tries than the other it would be held to a different standard.
 export function countedRuns(runs: readonly RunRecord[], a: string, b: string): RunRecord[] {
-  const key = (r: RunRecord) => JSON.stringify([r.repo, r.task, r.repeat]);
-  const done = (s: string) => new Set(runs.filter((r) => r.setup === s && r.outcome !== "error").map(key));
-  const [first, second] = [done(a), done(b)];
-  return runs.filter((r) => (r.setup === a || r.setup === b) && r.outcome !== "error" && first.has(key(r)) && second.has(key(r)));
+  const finished = runs.filter((r) => (r.setup === a || r.setup === b) && r.outcome !== "error").sort((x, y) => x.repeat - y.repeat);
+  return [...Map.groupBy(finished, (r) => JSON.stringify([r.repo, r.task])).values()].flatMap((task) => {
+    const [first, second] = [a, b].map((s) => task.filter((r) => r.setup === s)) as [RunRecord[], RunRecord[]];
+    const tries = Math.min(first.length, second.length);
+    return [...first.slice(0, tries), ...second.slice(0, tries)];
+  });
 }
 
 // Does each setup solve more tasks than the baseline?
