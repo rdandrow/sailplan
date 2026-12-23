@@ -17,6 +17,7 @@ const { record, repo: baseRepo, setups, task } = await import("./fixtures.ts");
 const config = await import("./config.ts");
 const { mine } = await import("./mine.ts");
 const { exportCommit, overlayTar } = await import("./sandbox.ts");
+const { existingTests } = await import("./grade.ts");
 const { notReady, pending, runAll, worstCase } = await import("./runner.ts");
 
 const repo = { ...baseRepo, path: join(root, "app") };
@@ -103,6 +104,12 @@ test("merged PRs become candidates, with a reason for each one left out", async 
   const first = found.at(-1)!.task;
   assert.deepEqual([first.title, first.type, first.size, first.layer, first.testFiles], ["Title 1", "bugfix", "S", "backend", ["tests/a.test.js"]]);
   assert.equal(found[0]!.task.title, "Squashed change");
+});
+
+test("only test files in the starting code count as ones a person had", async () => {
+  const git = (...args: string[]) => execFileSync("git", ["-C", repo.path, ...args], { stdio: "pipe" }).toString().trim();
+  const base = git("rev-parse", ":/Title 4"); // after PRs 1 and 4, and before 5
+  assert.deepEqual([...await existingTests({ ...task, base }, repo)], ["tests/a.test.js", "tests/c.test.js"]);
 });
 
 test("an exported commit has every file, and leaves the repo alone", async () => {

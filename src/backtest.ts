@@ -1,7 +1,22 @@
-import { bestSingle, byTask, comparable, recommend, type Cell, type Policy } from "./recommend.ts";
+import { bestSingle, byTask, comparable, recommend, shared, summarize, type Cell, type Policy } from "./recommend.ts";
 import { pairedDifference } from "./stats.ts";
 
 export type Scored = { name: string; passed: number; tasks: number; costPerTask: number };
+type Estimate = { passed: number; costPerTask: number };
+// Trying one setup first and, when it's seen to fail, a dearer one from the same start.
+export type Escalation = {
+  first: string;
+  then: string;
+  tasks: number;
+  // The first setup's failures, and how many a person would see without the hidden tests.
+  failures: number;
+  visible: number;
+  alwaysThen: Estimate;
+  // If every failure were noticed: the most this could achieve.
+  everyFailure: Estimate;
+  // If only the visible ones were: the realistic estimate.
+  visibleOnly: Estimate;
+};
 export type Backtest = {
   tasks: number;
   strategies: Scored[];
@@ -10,6 +25,7 @@ export type Backtest = {
   // Tasks left out: the default was needed there, but has no result.
   unscored: number;
   verdict: string;
+  escalations: Escalation[];
 };
 
 // Does following the recommendations beat always using one setup? Each task is held
@@ -56,7 +72,29 @@ export function backtest(cells: readonly Cell[], policy: Policy): Backtest {
     costPerTask: chosen.reduce((sum, c) => sum + c.costUsd, 0) / chosen.length,
   }));
 
-  return { tasks: held.length - unscored, strategies, abstained, unscored, verdict: judge(picks, strategies, abstained, policy) };
+  return { tasks: held.length - unscored, strategies, abstained, unscored, verdict: judge(picks, strategies, abstained, policy), escalations: escalations(all, setups) };
+}
+
+// Estimated for every pair of setups, the cheaper one first, on the tasks both tried. The
+// rule is fixed in advance and learns nothing from the results, so no task is held out.
+function escalations(rows: ReturnType<typeof byTask>, setups: readonly string[]): Escalation[] {
+  return setups.flatMap((a, i) => setups.slice(i + 1).flatMap((b) => {
+    const both = shared(rows, a, b);
+    if (both.size === 0) return [];
+    const [cheap, dear] = summarize([a, b], both); // cheapest first
+    const [first, then] = [cheap!.setup, dear!.setup];
+    const tries = [...both.values()].map((r) => ({ one: r.get(first)!, two: r.get(then)! }));
+    const estimate = (noticed: (c: Cell) => boolean): Estimate => {
+      const ends = tries.map(({ one, two }) => (!one.passed && noticed(one) ? { passed: two.passed, cost: one.costUsd + two.costUsd } : { passed: one.passed, cost: one.costUsd }));
+      return { passed: ends.filter((e) => e.passed).length, costPerTask: ends.reduce((sum, e) => sum + e.cost, 0) / ends.length };
+    };
+    const failed = tries.filter((t) => !t.one.passed);
+    return [{
+      first, then, tasks: both.size, failures: failed.length, visible: failed.filter((t) => t.one.visible).length,
+      alwaysThen: { passed: dear!.passed, costPerTask: dear!.costPerTask },
+      everyFailure: estimate(() => true), visibleOnly: estimate((c) => c.visible),
+    }];
+  }));
 }
 
 function judge(picks: ReadonlyMap<string, Cell[]>, strategies: readonly Scored[], abstained: number, policy: Policy): string {

@@ -182,6 +182,33 @@ test("the backtest can't be won by seeing the answer: each task is held out", ()
   assert.match(b.verdict, /never had enough evidence/);
 });
 
+test("trying the cheap setup first is estimated two ways: every failure noticed, and only the visible ones", () => {
+  // Ten tasks: cheap solves six. A person would see two of its four failures. Strong solves
+  // all but the last, one of those two.
+  const cheap = cells("small", ones(6) + "0000", 1).map((c, i) => ({ ...c, visible: i >= 8 }));
+  const strong = cells("big", ones(9) + "0", 3);
+  // The dearer one is listed first and its name sorts first, so the order must come from the costs.
+  const [e, ...more] = backtest([...strong, ...cheap], policy).escalations;
+  assert.deepEqual(more, []);
+  assert.deepEqual([e!.first, e!.then, e!.tasks, e!.failures, e!.visible], ["small", "big", 10, 4, 2]);
+  assert.deepEqual(e!.alwaysThen, { passed: 9, costPerTask: 3 });
+  assert.deepEqual(e!.everyFailure, { passed: 9, costPerTask: (10 * 1 + 4 * 3) / 10 });
+  assert.deepEqual(e!.visibleOnly, { passed: 7, costPerTask: (10 * 1 + 2 * 3) / 10 });
+});
+
+test("escalation is estimated for each pair, on the tasks both tried", () => {
+  const all = [...cells("cheap", ones(10), 1), ...cells("mid", ones(10), 2), ...cells("strong", ones(4), 3), ...cells("apart", "1", 1, { task: "x" }), ...cells("mid", "1", 2, { task: "x" })];
+  const pairs = backtest(all, policy).escalations.map((e) => [e.first, e.then, e.tasks]);
+  assert.deepEqual(pairs, [["apart", "mid", 1], ["cheap", "mid", 10], ["cheap", "strong", 4], ["mid", "strong", 4]]);
+});
+
+test("with repeats, a failure counts as visible when most of the failed tries were", () => {
+  const tries = (...visible: boolean[]) => toCells(visible.map((v, i) => record({ outcome: "fail", visible: v, repeat: i + 1 })))[0]!.visible;
+  assert.deepEqual([tries(true), tries(true, false), tries(true, true, false)], [true, false, true]);
+  assert.equal(toCells([record({ outcome: "fail", visible: true }), record({ repeat: 2 }), record({ repeat: 3 })])[0]!.visible, false, "it solved the task, so there's nothing to see");
+});
+
 test("the backtest handles having no results", () => {
   assert.match(backtest([], policy).verdict, /No task has results/);
+  assert.deepEqual(backtest([], policy).escalations, []);
 });

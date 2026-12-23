@@ -4,8 +4,9 @@ import type { RunRecord, Traits } from "./types.ts";
 export type Policy = { marginPoints: number; minTasks: number; default: string };
 export type Query = Traits & { repo?: string };
 
-// One task's results for one setup, with its repeats combined.
-export type Cell = Traits & { repo: string; task: string; setup: string; passed: boolean; costUsd: number };
+// One task's results for one setup, with its repeats combined. visible: it failed, and most
+// of its failed tries could be seen without the hidden tests.
+export type Cell = Traits & { repo: string; task: string; setup: string; passed: boolean; visible: boolean; costUsd: number };
 
 export type SetupSummary = { setup: string; passed: number; tasks: number; costPerTask: number; costPerSolved: number | null };
 
@@ -41,9 +42,11 @@ export function toCells(records: readonly RunRecord[]): Cell[] {
   }
   return [...groups.values()].map((group) => {
     const { repo, task, setup, type, size, layer } = group[0]!;
+    const failed = group.filter((r) => r.outcome === "fail");
+    const passed = (group.length - failed.length) * 2 > group.length;
     return {
-      repo, task, setup, type, size, layer,
-      passed: group.filter((r) => r.outcome === "pass").length * 2 > group.length,
+      repo, task, setup, type, size, layer, passed,
+      visible: !passed && failed.filter((r) => r.visible).length * 2 > failed.length,
       costUsd: mean(group.map((r) => r.costUsd)),
     };
   });
@@ -57,7 +60,7 @@ export function byTask(cells: readonly Cell[]): Rows {
   return new Map([...Map.groupBy(cells, taskKey)].map(([key, group]) => [key, new Map(group.map((c) => [c.setup, c]))]));
 }
 
-const shared = (rows: Rows, a: string, b: string): Rows => new Map([...rows].filter(([, r]) => r.has(a) && r.has(b)));
+export const shared = (rows: Rows, a: string, b: string): Rows => new Map([...rows].filter(([, r]) => r.has(a) && r.has(b)));
 
 // The setups that can be compared: each pair of them has tried enough of the same tasks.
 // Two setups are only ever compared on tasks both tried, so nobody looks good for having

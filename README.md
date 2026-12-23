@@ -17,7 +17,9 @@ repos, or "not enough evidence" when there aren't enough.
    instructions, settings and the repo's own `.claude` files. Each run records which
    plugins and skills loaded, and which skills the agent used.
 4. **Recommend** the cheapest setup that is shown to be good enough for that kind of task.
-5. **Backtest**: would following the recommendations have beaten always using one setup?
+5. **Compare** setups: does a change to one help, hurt or make no real difference?
+6. **Backtest**: would following the recommendations have beaten always using one setup?
+   Would trying a cheap setup first, then a dearer one when it fails?
 
 ```sh
 npm ci
@@ -26,6 +28,7 @@ npm run sailplan -- tasks --repo rd-blog
 npm run sailplan -- run --repo rd-blog            # shows the plan and the cost limit only
 npm run sailplan -- recommend "fix the login redirect" --repo rd-blog
 npm run sailplan -- plan docs/example-plan.yaml   # scope a new project
+npm run sailplan -- compare sonnet sonnet-kit     # does the kit help, or is it chance?
 npm run sailplan -- --help
 ```
 
@@ -57,6 +60,22 @@ picks up where it left off.
 It uses the closest match that has enough tasks: same type, size and layer, then looser,
 then the whole repo, then other repos. The answer always says which one it used.
 
+`compare A B C` compares B and C with A, on the tasks both finished, with the
+same number of tries each:
+
+| Answer | Meaning |
+|---|---|
+| **helps**, **hurts** | It solved more, or fewer, tasks than A, by more than chance explains |
+| **no real difference** | With 95% confidence, the gap is under 10 points either way |
+| **can't tell yet** | Not enough evidence for any of the others |
+
+At most about 5% of the time is any claim from one `compare` wrong, however many setups it
+names: every claim is held to 5% divided by the number of comparisons. It can't know about
+comparisons made in other commands. The range shown beside an answer is for that pair on its own.
+
+`backtest` also estimates **trying a cheap setup first**, for each pair. The realistic
+figure counts only failures a person would see without the hidden tests.
+
 ## What keeps the results honest
 
 - **No peeking.** The sandbox has no git history, no remote, and can reach only the model
@@ -73,6 +92,13 @@ then the whole repo, then other repos. The answer always says which one it used.
 - Passing the PR's tests isn't the same as good code. Nothing here reads for quality.
 - The instructions decide how fair a task is. A test can demand something the instruction
   forgot to say, which would fail every setup alike.
+- "Try cheap first" combines separate runs: the dearer setup is assumed to start again from
+  the original code. A failure counts as visible when it broke a test in a file the repo
+  already had, even if the PR added that test to the file. A test that
+  gave no result doesn't count, because a hidden test may have stopped it: an agent that
+  breaks the tests so badly that they can't load is missed. So it can be off either way.
+- `recommend` and `backtest` count a task as solved when most tries pass, however many tries
+  each setup had. Give every setup the same `--repeats`; `compare` evens them out itself.
 - The models may have seen public repos like `rd-blog` in training.
 - `type` and `size` from a sentence are guesses from keywords. Flags override them.
 - All seven tasks added so far are bugfixes (going by their branch names), so the pilot

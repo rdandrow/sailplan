@@ -40,3 +40,31 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
 
 - KC-1 [covered kit#86] 2026-12-16 (kit-dev:project-profile): project-profile Check installs points to the no-cost startup check
 - KC-2 [covered kit#86] 2026-12-16 (kit-dev:wrap-up): wrap-up handoff: say whether it was seen to exist, and when
+- KC-3 [open] 2026-12-22 (kit-dev:work-step): Step 4 says to probe a plan's claim about how a
+  platform behaves. A plan's words for a kind of **data** need the same: before building on
+  a category the plan names, list the real records that fall in it. Evidence: Sailplan's
+  plan counted a broken "test that passed before" as something a person would notice. A
+  ten-line script over the stored task checks showed that in one task all five such tests
+  were in a file the PR itself added, so nobody had them. The rule was changed before any
+  code was written.
+- KC-4 [open] 2026-12-22 (kit-dev:run-locally): The skill covers apps that serve something,
+  and a command-line tool has no ready check. For one, run the changed command and read
+  its whole output, with invented data in a throwaway project root when no real data
+  exists yet, on the empty, too-little and bad-argument cases too. Evidence: Sailplan's
+  `compare` passed every test, and its first real output said "can't tell yet" beside a
+  range that left out zero, which reads as a contradiction.
+- KC-5 [open] 2026-12-22 (new: kit-testing:statistical-claims): Code that says one thing is
+  better than another (an A/B result, a benchmark, an eval) needs its own procedure: write
+  down when each claim is false, compare pairs, give all claims one error budget, then
+  simulate the rate of false claims and the power, and keep that as a seeded test. Lives
+  here as `.claude/skills/claim-change/`. Evidence: Sailplan plan step 3. Correcting two
+  kinds of claim separately looks right and can double the error rate; the simulation
+  covers mixes where that would show. The first simulation still missed real rates of 100%
+  against 90%, where a standard interval was wrong 7% of the time; `/code-review` found it,
+  so the procedure lists the extremes to cover.
+- KC-6 [open] 2026-12-23 (kit-dev:audit-pr): Section 4's table has no row for a claim that
+  rests on a simulation or a benchmark ("wrong at most 5% of the time"). Rerunning the
+  author's grid confirms it; the audit should run inputs the grid leaves out: larger sizes,
+  and mixes of the cases each tested alone. Evidence: Sailplan PR 4 claimed at most 5.2%
+  over 330 combinations; one equal setup beside one at the margin, at 500 to 800 tasks,
+  gave 6% to 7%, after three review rounds. Fits KC-5's procedure too.

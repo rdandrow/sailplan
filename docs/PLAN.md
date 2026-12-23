@@ -3,7 +3,7 @@
 *A sail plan is the set of sails a ship carries, changed to suit the wind. Sailplan does the
 same for coding agents: it picks the setup that suits the task.*
 
-Status: **steps 0 to 2 done** (2026-12-16); steps 3 to 7 aren't done. Nothing here starts,
+Status: **steps 0 to 3 and 5 done** (2026-12-22); steps 4, 6 and 7 aren't done. Nothing here starts,
 and no model is called, until the owner says so.
 
 ## The question
@@ -39,7 +39,8 @@ clear, correcting for many comparisons, and running as a check on PRs.
 
 ## What exists
 
-Mining, checking, the sandbox, grading, `recommend`, `plan`, `backtest` and `simulate`.
+Mining, checking, the sandbox, grading, `recommend`, `plan`, `compare`, `backtest` (with
+"try cheap first" estimates) and `simulate`.
 Setups can load plugins, instructions, settings and the repo's own `.claude` files, and
 `sonnet-kit` is set up as decisions 1 and 3 describe. Seven tasks pass their checks, and
 five have a finished instruction: PRs 38, 107, 112, 113 and 126. No real agent has run.
@@ -87,25 +88,44 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    Every enabled setup gets all of the repo's `.claude` files except its settings files,
    which would try to download the kit, and the same settings instead. A run whose setup
    names plugins that didn't all load is recorded as broken, not failed.
-3. **`compare A B`.** The two setups on the same tasks: solved by both, one or neither,
+3. **`compare A B`.** *Done 2026-12-22.* The two setups on the same tasks: solved by both, one or neither,
    cost, and whether the difference could be chance. It lists every way the setups differ,
    and warns when the kit never loaded. When it makes several comparisons at once, it
-   corrects for that (Holm's method), so one lucky result doesn't look real.
+   corrects for that, so one lucky result doesn't look real.
    *Done when* it answers "helps", "hurts", "no real difference" or "can't tell yet", and
    simulated data shows it's wrong no more than about 5% of the time when it claims
    something, with one comparison or many.
+   *Decided:* the first setup named is the baseline, and each other one is compared with
+   it. "Helps" and "hurts" use McNemar's exact test. "No real
+   difference" means the gap is shown to be under `marginPoints` both ways, by an interval
+   and an exact test (the interval alone was wrong 7% of the time near 100%). Every claim is
+   held to 5% divided by the number of comparisons, with no easing once another comparison
+   has passed. Holm's method, which eases "helps" and "hurts" that way, was tried first: with
+   one setup equal to the baseline and others exactly at the margin, the two kinds of claim
+   each spent their share, and a claim was wrong 6% to 7% of the time over 500 to 800 tasks. Pairs with fewer than `minTasks` shared tasks aren't
+   tested. Each task counts the same number of finished tries for both setups: a task is solved when most tries pass, so
+   unequal tries would hold the two to different standards.
+   *Found:* over 22 mixes of real pass rates and 10 to 800 tasks, 4,000 trials each, a
+   claim was wrong at most 5.1% of the time. That includes the mixes that broke Holm's
+   method, also tried with setups that share no luck on a task.
 4. **Quality checks.** Pint, Prettier, ESLint, the type check and PHPStan, counting only
    issues the untouched code didn't have. Also warnings silenced, and the size of the
    change next to the real one. PHPStan applies only to PR 126: the other ready tasks
    predate it.
    *Done when* each check finds a deliberate mistake, and a check that crashes shows as
    "not measured", never as zero issues.
-5. **"Try cheap first, then escalate" in the backtest.** Two estimates from the same runs:
+5. **"Try cheap first, then escalate" in the backtest.** *Done 2026-12-22, before step 4,
+   which it doesn't depend on.* Two estimates from the same runs:
    every failure noticed, and only those a person would see without the hidden tests (it
    ran out of time or money, changed nothing, doesn't build, or broke a test that passed
    before).
    *Done when* both are shown for each pair of setups, the second labeled as the realistic
    one.
+   *Decided:* each run records whether its failure was visible. A broken test counts only if
+   its file was in the starting code: PR 38's five "passed before" tests are all in a file
+   that PR added, so nobody had them. A test with no result doesn't count, since a hidden test
+   may have stopped it. The second setup starts again from the original code,
+   and both runs are paid for.
 6. **Run every task's check and the end-to-end test again.** Steps 2 and 4 change how tasks
    are built and graded. This is the last step before paid runs.
 7. **Stop early when the answer is clear.** *After the pilot, before C below.* Check the
@@ -142,6 +162,8 @@ the same $200. Check the page again before linking.
 
 Every ceiling below is the most the runs could use, not an estimate, and comes out of the
 monthly credit.
+
+Before any run with `--repeats` above 1, do the follow-up on repeats (**Follow-ups**, below).
 
 **A. Calibration.** PR 126 with Sonnet, Opus and Sonnet with the kit: 3 runs, **$30 at
 most**. It's the one ready task where all five quality checks apply.
@@ -198,6 +220,7 @@ read anything before publishing it.
 | **Second repo**: `qa-evidence-toolkit` | The pilot passes B's "go on" test | **Required for an answer about the kit.** Up to 19 candidate PRs, mostly features. First count how many are newer than the kit |
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
+| **Repeats in `recommend` and `backtest`** | Before any run uses `--repeats` above 1, and as soon as two setups have different numbers of finished tries on a task (a broken try run again does it) | They call a task solved when most tries pass, however many each setup had, so a setup with more tries is held to a different standard: with invented runs, a setup whose first try passed and second failed showed "helps" in `compare` and 0 solved in `backtest`. `compare` evens the tries out (`countedRuns` in `src/compare.ts`); make these two do the same, through the `claim-change` skill, then take the limit out of the README |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |

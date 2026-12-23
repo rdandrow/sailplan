@@ -54,7 +54,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   `work/` (logs, transcripts) is per checkout and gitignored
 - **Quirks:** code may use only syntax Node can erase: no `enum`, `namespace` or
   parameter properties (the type check refuses them). `SAILPLAN_ROOT` points the code
-  at another project root (the tests use it)
+  at another project root (the tests use it). To see `compare` or `backtest` with results
+  before any exist, point it at a throwaway copy of `config/` and `data/` and append
+  invented runs there with `appendRun`: never write them to this repo's `data/runs.jsonl`
 - **Images:** one per task, built on this machine for its own platform and never pushed (no
   registry). `config/repos/<repo>.Dockerfile` gives `sailplan/<repo>:<task>-<hash>-deps`;
   `buildImage` in `src/sandbox.ts` adds the starting git commit on top and drops `-deps`
@@ -92,8 +94,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   plan's status line in the same PR
 - **Conventions skill:** n/a. The rules are in `CLAUDE.md`
 - **Local skills:** `.claude/skills/setup-change/` (adding or changing a setup),
-  `.claude/skills/task-add/` (a PR into a task, with a fair instruction) and
-  `.claude/skills/pipeline-change/` (how tasks are built or graded)
+  `.claude/skills/task-add/` (a PR into a task, with a fair instruction),
+  `.claude/skills/pipeline-change/` (how tasks are built or graded) and
+  `.claude/skills/claim-change/` (what the tool may claim, and the statistics behind it)
 
 ## Branching
 
@@ -148,6 +151,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   - Anything that could let an agent see the grader, the real fix, git history or the
     internet (`CLAUDE.md` rule 3)
   - Any path that could spend money without `--max-usd` and `--yes` (rule 1)
+  - A claim backed by a simulated error rate: simulate it again on mixes and task counts
+    the PR's own grid leaves out, with more trials. PR 4's audit found 6% to 7% against a
+    promised 5%, with one equal setup beside others at the margin over 500 to 800 tasks
 - **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
   path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
 - **Report:** chat only. Posting it as a PR comment headed "Audit report" needs the
