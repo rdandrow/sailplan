@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { parse } from "yaml";
 import { backtest } from "./backtest.ts";
 import { guessTraits } from "./classify.ts";
+import { compareSetups, differences, loadedNote, type Comparison } from "./compare.ts";
 import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, saveCheck, saveTask, taskDir, taskHash, UserError } from "./config.ts";
 import { lastFiled, pluginNote, repoFilesProblem, resultState, unavailable } from "./extras.ts";
 import { checkTask } from "./grade.ts";
@@ -12,7 +13,7 @@ import { recommend, summarize, toCells, type Cell, type Recommendation } from ".
 import { notReady, pending, requireKey, runAll, worstCase } from "./runner.ts";
 import { buildImage, closeAll } from "./sandbox.ts";
 import { simulate } from "./simulate.ts";
-import { LAYERS, SIZES, TYPES, type RunRecord, type Traits } from "./types.ts";
+import { LAYERS, SIZES, TYPES, type RunRecord, type Setup, type Traits } from "./types.ts";
 
 const HELP = `sailplan: which agent setup should do this task?
 
@@ -29,7 +30,9 @@ Use it
   recommend "what you want done" [--repo R] [--type T] [--size S] [--layer L] [--json]
   plan FILE.yaml [--repo R]         a pick for each feature of a project
   results [--repo R]                pass rate and cost of each setup
-  backtest [--repo R]               do the picks beat always using one setup?
+  compare A B [C...] [--repo R]     does B (or C) solve more tasks than A, or is it chance?
+  backtest [--repo R]               do the picks beat always using one setup, and would
+                                    trying a cheaper one first?
   simulate [--cheap-pass 0.7 --strong-pass 0.8 --cheap-cost 1 --strong-cost 3]
                                     how many tasks a comparison needs (invented data)
 
@@ -81,7 +84,7 @@ function table(rows: string[][]): void {
 }
 
 // Results that describe the tasks and setups as they are now.
-function evidence(repoName?: string): { cells: Cell[]; stale: number; errors: number; unchecked: number } {
+function evidence(repoName?: string): { cells: Cell[]; runs: RunRecord[]; stale: number; errors: number; unchecked: number } {
   const config = loadSetups();
   const setups = new Map(config.setups.map((s) => [s.name, s]));
   // Each run's state, worked out once for each task, setup and stored hash.
@@ -106,7 +109,7 @@ function evidence(repoName?: string): { cells: Cell[]; stale: number; errors: nu
   const kept = matched.filter((r) => !isUnchecked(r) || last.has(r));
   // The free pipeline check isn't an agent, so it's never a candidate.
   const real = kept.filter((r) => config.setups.find((s) => s.name === r.setup)!.agent !== "command");
-  return { cells: toCells(real), stale: runs.length - kept.length, errors: real.filter((r) => r.outcome === "error").length, unchecked: last.size };
+  return { cells: toCells(real), runs: real, stale: runs.length - kept.length, errors: real.filter((r) => r.outcome === "error").length, unchecked: last.size };
 }
 
 function noteUnchecked(n: number): void {
@@ -136,6 +139,29 @@ function show(r: Recommendation): void {
     if (uneven) say(`\n  The setups ran different tasks, so compare each row only with ${r.setup}'s score at its end.`);
   }
   if (r.leftOut.length) say(`\n  Not compared: ${r.leftOut.join(", ")} (too few tasks in common with the others).`);
+}
+
+const points = (x: number) => { const n = Math.round(x * 100) || 0; return `${n > 0 ? "+" : ""}${n}`; };
+
+function showComparison(c: Comparison, baseline: string): void {
+  const n = `${c.tasks} task${c.tasks === 1 ? "" : "s"}`;
+  const range = `between ${points(c.low)} and ${points(c.high)} points`;
+  const why: Record<Comparison["verdict"], string> = {
+    helps: `It solved more of the ${n} than ${baseline}. The real gap is ${range}.`,
+    hurts: `It solved fewer of the ${n} than ${baseline}. The real gap is ${range}.`,
+    "no real difference": `Over ${n}, the real gap is ${range}, inside the ${policy().marginPoints}-point limit.`,
+    "can't tell yet": c.tasks < policy().minTasks
+      ? `Not enough evidence: both tried ${n}, and it takes at least ${policy().minTasks}.`
+      // The test is stricter than the range, which can leave out 0 when the test doesn't pass.
+      : c.low > 0 || c.high < 0 ? `Not enough evidence: it solved ${c.diff > 0 ? "more" : "fewer"} of the ${n}, but a split like this could still be chance.`
+      : `Not enough evidence: over ${n}, the real gap could be anywhere ${range}.`,
+  };
+  say(`${c.setup} against ${baseline}: ${c.verdict}`);
+  say(`  ${why[c.verdict]}`);
+  if (c.tasks === 0) return;
+  say(`  Solved by both ${c.both}, only ${c.setup} ${c.onlySetup}, only ${baseline} ${c.onlyBaseline}, neither ${c.neither}. A split this uneven comes up by chance ${c.p < 0.001 ? "less than 0.1%" : `${(c.p * 100).toFixed(1)}%`} of the time${c.compared > 1 ? ", before allowing for the number of comparisons" : ""}.`);
+  const change = c.cost.baseline > 0 ? ` (${points(c.cost.setup / c.cost.baseline - 1)}%)` : "";
+  say(`  Cost per task: ${baseline} ${usd(c.cost.baseline)}, ${c.setup} ${usd(c.cost.setup)}${change}. As measured, not tested for chance.`);
 }
 
 const commands: Record<string, () => Promise<void> | void> = {
@@ -260,6 +286,37 @@ const commands: Record<string, () => Promise<void> | void> = {
     noteUnchecked(unchecked);
   },
 
+  compare() {
+    const names = positionals.slice(1);
+    if (names.length < 2) throw new UserError("Name the setup to compare with, then one or more others, for example: compare sonnet sonnet-kit");
+    if (new Set(names).size < names.length) throw new UserError("Name each setup once");
+    if (flags.repo) loadRepo(flags.repo);
+    const config = loadSetups();
+    const chosen = names.map((n) => {
+      const s = config.setups.find((x) => x.name === n);
+      if (!s) throw new UserError(`No setup named ${n}`);
+      if (s.agent === "command") throw new UserError(`${n} isn't an agent, so there's nothing to compare`);
+      return s;
+    });
+    const [base, ...others] = chosen as [Setup, ...Setup[]];
+    const { cells, runs, stale, errors, unchecked } = evidence(flags.repo);
+    const results = compareSetups(cells, base.name, others.map((s) => s.name), policy());
+    results.forEach((c, i) => {
+      if (i) say();
+      showComparison(c, base.name);
+      const ways = differences(base, others[i]!);
+      say(`  They differ in: ${ways.length ? "" : "nothing but the name"}`.trimEnd());
+      for (const w of ways) say(`    ${w}`);
+      if (ways.length > 1) say("  More than one thing differs, so this can't say which of them made the difference.");
+    });
+    for (const s of chosen) { const note = loadedNote(s, runs.filter((r) => r.setup === s.name)); if (note) say(`\nWARNING: ${note}`); }
+    const compared = results[0]!.compared;
+    if (compared) say(`\n${compared} comparison${compared === 1 ? "" : "s"} made, so any claim here has at most about a 5% chance of being wrong${compared === 1 ? "" : ", all of them together"}. Comparisons made in other commands aren't counted.`);
+    const left = [errors ? `${errors} broken runs` : "", stale ? `${stale} from older versions of a task or setup` : ""].filter(Boolean);
+    if (left.length) say(`\nLeft out, for all setups: ${left.join(", ")}.`);
+    noteUnchecked(unchecked);
+  },
+
   backtest() {
     const { cells, unchecked } = evidence(flags.repo);
     const b = backtest(cells, policy());
@@ -268,6 +325,13 @@ const commands: Record<string, () => Promise<void> | void> = {
     if (b.unscored) say(`\n${b.unscored} more tasks left out: there's no evidence for them, and the default has no result there.`);
     say(`${b.tasks ? "\n" : ""}${b.verdict}`);
     if (b.strategies.some((s) => s.tasks !== b.tasks)) say("\nSome setups haven't tried every task, so compare only rows with the same number of tasks.");
+    if (b.escalations.length) {
+      const cell = (e: { passed: number; costPerTask: number }, tasks: number) => `${e.passed}/${tasks}, ${usd(e.costPerTask)}`;
+      say("\nTrying a cheaper setup first, then a dearer one from the same start if it fails (solved, cost per task):\n");
+      table([["first", "then", "always the second", "realistic: only visible failures noticed", "if every failure were noticed", "failures visible"],
+        ...b.escalations.map((e) => [e.first, e.then, cell(e.alwaysThen, e.tasks), cell(e.visibleOnly, e.tasks), cell(e.everyFailure, e.tasks), `${e.visible} of ${e.failures}`])]);
+      say("\nVisible: it ran out of time or money, changed nothing, doesn't build, or broke a test the repo\nalready had. These are estimates from separate runs, and none of the gaps is tested for chance.");
+    }
     noteUnchecked(unchecked);
   },
 

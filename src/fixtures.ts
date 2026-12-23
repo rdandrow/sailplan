@@ -7,13 +7,13 @@ export const traits: Traits = { type: "bugfix", size: "M", layer: "backend" };
 
 // One task per character: "1" solved, "0" not.
 export function cells(setup: string, results: string, costUsd: number, extra: Partial<Cell> = {}): Cell[] {
-  return [...results].map((r, i) => ({ ...traits, repo: "app", task: `t${i}`, setup, passed: r === "1", costUsd, ...extra }));
+  return [...results].map((r, i) => ({ ...traits, repo: "app", task: `t${i}`, setup, passed: r === "1", visible: false, costUsd, ...extra }));
 }
 
 export function record(extra: Partial<RunRecord> = {}): RunRecord {
   return {
     ...traits, at: "2026-01-01T00:00:00.000Z", repo: "app", task: "pr-1", taskHash: "t", setup: "cheap", setupHash: "s", repeat: 1,
-    outcome: "pass", reason: "", costUsd: 1, costMeasured: true, durationMs: 1, turns: 1, testsPassed: 1, testsTotal: 1,
+    outcome: "pass", reason: "", visible: false, costUsd: 1, costMeasured: true, durationMs: 1, turns: 1, testsPassed: 1, testsTotal: 1,
     pluginCommit: null, plugins: null, skills: null, skillsUsed: [], ...extra,
   };
 }

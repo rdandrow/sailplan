@@ -93,14 +93,33 @@ export async function checkTask(image: string, task: Task, repo: RepoConfig, say
   return { inputs: checkInputs(task, repo), ...compare(before, first, second) };
 }
 
-export function score(check: CheckResult, graded: Graded): { passed: number; total: number; reason: string } {
+// broke: the required tests that passed before the change and don't now.
+export type Score = { passed: number; total: number; broke: string[]; reason: string };
+
+export function score(check: CheckResult, graded: Graded): Score {
   const required = [...check.failToPass, ...check.passToPass];
   const passed = required.filter((n) => graded.results.get(n) === true).length;
-  const broke = check.passToPass.filter((n) => graded.results.get(n) !== true).length;
+  const broke = check.passToPass.filter((n) => graded.results.get(n) !== true);
   const reason =
     !graded.applied ? "its patch doesn't apply"
     : !graded.prepared ? "its code doesn't build"
     : passed === required.length ? "all required tests pass"
-    : `${required.length - passed} of ${required.length} required tests fail${broke ? `, ${broke} of which passed before` : ""}`;
-  return { passed, total: required.length, reason };
+    : `${required.length - passed} of ${required.length} required tests fail${broke.length ? `, ${broke.length} of which passed before` : ""}`;
+  return { passed, total: required.length, broke, reason };
+}
+
+// Whether a person without the hidden tests would see that this graded attempt failed: it
+// doesn't build, or it broke a test they had. existing: the test files in the starting
+// code. A PR's tests can include ones that passed before it but that it added itself, and
+// nobody had those. A new test in a file that already existed still counts, so this can
+// be slightly too generous.
+export function visibleFailure(graded: Graded, s: Score, existing: ReadonlySet<string>): boolean {
+  if (!graded.applied) return false;
+  return !graded.prepared || s.broke.some((name) => existing.has(name.split("::")[0]!));
+}
+
+// The files under the overlay paths (the tests) in the starting code.
+export async function existingTests(task: Task, repo: RepoConfig): Promise<Set<string>> {
+  const out = await run("git", ["-C", repo.path, "ls-tree", "-r", "-z", "--name-only", task.base, "--", ...repo.overlay]);
+  return new Set(out.toString().split("\0").filter(Boolean));
 }

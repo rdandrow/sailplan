@@ -16,8 +16,8 @@ export function simulate(input: SimInput, policy: Policy): SimResult {
       // One draw per task for both setups: a hard task is hard for everyone.
       const difficulty = random();
       const own = () => (random() < 0.5 ? difficulty : random());
-      cells.push({ ...traits, task: `t${i}`, setup: "cheap", passed: own() < input.cheapPass, costUsd: input.cheapCost });
-      cells.push({ ...traits, task: `t${i}`, setup: "strong", passed: own() < input.strongPass, costUsd: input.strongCost });
+      cells.push({ ...traits, task: `t${i}`, setup: "cheap", passed: own() < input.cheapPass, visible: false, costUsd: input.cheapCost });
+      cells.push({ ...traits, task: `t${i}`, setup: "strong", passed: own() < input.strongPass, visible: false, costUsd: input.strongCost });
     }
     const r = recommend(cells, traits, policy);
     if (r.verdict === "supported") r.setup === "cheap" ? out.supportedCheap++ : out.supportedStrong++;

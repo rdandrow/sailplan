@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { compareSetups, differences, loadedNote, type Verdict } from "./compare.ts";
+import { cells, policy, record, setups } from "./fixtures.ts";
+import type { Cell } from "./recommend.ts";
+import { holm, seeded, signTest, upperZ } from "./stats.ts";
+import type { Setup } from "./types.ts";
+
+const ones = (n: number) => "1".repeat(n);
+const zeros = (n: number) => "0".repeat(n);
+const one = (a: string, b: string) => compareSetups([...cells("cheap", a, 1), ...cells("kit", b, 3)], "cheap", ["kit"], policy)[0]!;
+
+test("the sign test matches binomial tables", () => {
+  // Two-sided, from the binomial distribution with p = 1/2: 2 * (1 + 10) / 1024 and 2 * 1 / 64.
+  assert.ok(Math.abs(signTest(1, 9) - 22 / 1024) < 1e-12);
+  assert.ok(Math.abs(signTest(6, 0) - 2 / 64) < 1e-12);
+  assert.equal(signTest(0, 0), 1);
+  assert.equal(signTest(5, 5), 1);
+  assert.ok(signTest(1500, 1000) < 1e-20 && signTest(1500, 1000) > 0, "large counts don't underflow");
+});
+
+test("the normal cut-offs match published tables", () => {
+  for (const [p, z] of [[0.05, 1.6449], [0.025, 1.96], [0.005, 2.5758], [0.0005, 3.2905]] as const) assert.ok(Math.abs(upperZ(p) - z) < 1e-4, `${p}`);
+});
+
+test("Holm's method tests the strongest result hardest, and stops at the first that fails", () => {
+  // Holm's thresholds for four tests at 5%: 0.0125, 0.0167, 0.025, 0.05.
+  const r = holm([0.01, 0.04, 0.03, 0.005], 0.05);
+  assert.deepEqual(r.map((x) => x.rejected), [true, false, false, true]);
+  assert.deepEqual(r.map((x) => x.level), [0.05 / 3, 0.025, 0.025, 0.0125]);
+});
+
+test("each of the four answers is given when it should be", () => {
+  const helps = one(zeros(12) + ones(18), ones(30));
+  assert.deepEqual([helps.verdict, helps.tasks, helps.both, helps.onlySetup, helps.onlyBaseline, helps.neither], ["helps", 30, 18, 12, 0, 0]);
+  assert.ok(helps.low > 0 && helps.low < 0.4 && helps.high > 0.4);
+  const hurts = one(ones(30), zeros(12) + ones(18));
+  assert.deepEqual([hurts.verdict, hurts.onlyBaseline, hurts.onlySetup], ["hurts", 12, 0]);
+  assert.ok(Math.abs(hurts.low + helps.high) < 1e-9, "the same data the other way round gives the mirrored answer");
+  const same = one(ones(100), ones(100));
+  assert.equal(same.verdict, "no real difference");
+  assert.ok(same.low > -0.1 && same.high < 0.1);
+  assert.equal(one(ones(20), "0" + ones(19)).verdict, "can't tell yet");
+});
+
+test("a range that leaves out no difference isn't enough when the exact test disagrees", () => {
+  const r = one(zeros(5) + ones(4), ones(9)); // 5 to 0: p = 0.0625
+  assert.ok(r.low > 0 && r.p > 0.05);
+  assert.equal(r.verdict, "can't tell yet");
+});
+
+test("too few shared tasks never gives an answer, however lopsided", () => {
+  const r = one(zeros(7), ones(7));
+  assert.deepEqual([r.verdict, r.tasks, r.compared], ["can't tell yet", 7, 0]);
+});
+
+test("setups are compared only on tasks both tried", () => {
+  const r = compareSetups([...cells("cheap", zeros(30) + ones(10), 1), ...cells("kit", ones(10), 3).map((c, i) => ({ ...c, task: `t${30 + i}` })), ...cells("kit", zeros(9), 9, { task: "kit-only" })], "cheap", ["kit"], policy)[0]!;
+  assert.deepEqual([r.tasks, r.both, r.verdict, r.cost], [10, 10, "can't tell yet", { baseline: 1, setup: 3 }]);
+});
+
+test("a result that would count alone doesn't when it's one of many comparisons", () => {
+  const data = [...cells("cheap", zeros(6) + ones(24), 1), ...["a", "b", "c", "d"].flatMap((s) => cells(s, s === "a" ? ones(30) : zeros(6) + ones(24), 1))];
+  assert.equal(compareSetups(data, "cheap", ["a"], policy)[0]!.verdict, "helps"); // 6 to 0: p = 0.031
+  const [a] = compareSetups(data, "cheap", ["a", "b", "c", "d"], policy);
+  assert.deepEqual([a!.verdict, a!.compared], ["can't tell yet", 4]);
+});
+
+// Invented results with known pass rates. One draw per task is shared by every setup half
+// the time, so a hard task is hard for everyone, as in simulate.ts.
+function invent(random: () => number, tasks: number, rates: Record<string, number>): Cell[] {
+  return Array.from({ length: tasks }, (_, i) => {
+    const difficulty = random();
+    return Object.entries(rates).map(([setup, rate]) => cells(setup, (random() < 0.5 ? difficulty : random()) < rate ? "1" : "0", 1, { task: `t${i}` })[0]!);
+  }).flat();
+}
+
+// True when the claim is false for these real pass rates.
+function wrong(v: Verdict, base: number, rate: number): boolean {
+  const gap = rate - base;
+  return v === "helps" ? gap <= 1e-9 : v === "hurts" ? gap >= -1e-9 : v === "no real difference" ? Math.abs(gap) >= policy.marginPoints / 100 - 1e-9 : false;
+}
+
+function falseClaims(tasks: number, base: number, others: number[], trials: number): number {
+  const random = seeded(11);
+  const names = others.map((_, i) => `s${i}`);
+  let bad = 0;
+  for (let t = 0; t < trials; t++) {
+    const data = invent(random, tasks, { base, ...Object.fromEntries(names.map((n, i) => [n, others[i]!])) });
+    if (compareSetups(data, "base", names, policy).some((c, i) => wrong(c.verdict, base, others[i]!))) bad++;
+  }
+  return bad / trials;
+}
+
+test("simulated: a claim is wrong no more than about 5% of the time, for one comparison or many", () => {
+  // Each row holds real pass rates: equal ones, where "helps" and "hurts" are wrong, gaps of
+  // exactly the margin, where "no real difference" is, and both at once.
+  const cases: [number, number[]][] = [
+    [0.5, [0.5]], [0.8, [0.8]], [0.95, [0.95]], [0.8, [0.7]], [0.8, [0.9]], [0.5, [0.4]],
+    [0.7, [0.7, 0.7, 0.7, 0.7, 0.7]], [0.8, [0.7, 0.7, 0.7]], [0.8, [0.8, 0.7]], [0.8, [0.8, 0.8, 0.7, 0.9]], [0.7, [0.7, 0.3, 0.3]],
+  ];
+  for (const [base, others] of cases) for (const tasks of [10, 30, 100, 300]) {
+    const rate = falseClaims(tasks, base, others, 1000);
+    // 5%, plus what chance adds over 1000 trials (about two standard errors).
+    assert.ok(rate <= 0.065, `${tasks} tasks, ${base} against ${others.join(", ")}: ${rate}`);
+  }
+});
+
+test("simulated: big gaps and equal setups are found once there are enough tasks", () => {
+  const random = seeded(5);
+  const share = (tasks: number, rate: number, v: Verdict) =>
+    Array.from({ length: 300 }, () => compareSetups(invent(random, tasks, { base: 0.5, s: rate }), "base", ["s"], policy)[0]!.verdict).filter((x) => x === v).length / 300;
+  assert.ok(share(60, 0.8, "helps") > 0.8);
+  assert.ok(share(60, 0.2, "hurts") > 0.8);
+  assert.ok(share(500, 0.5, "no real difference") > 0.8);
+});
+
+const kit: Setup = {
+  ...setups.setups[0]!, name: "kit", settings: { a: 1 }, repoFiles: [".claude"],
+  plugins: { repo: "../kit", branch: "main", dir: "plugins", names: ["kit-dev", "kit-ci"], at: "task" },
+};
+
+test("every way two setups differ is listed, and nothing they share", () => {
+  const [cheap, strong] = [setups.setups[0]!, setups.setups[1]!];
+  assert.deepEqual(differences(cheap, { ...cheap, name: "other", enabled: false }), []);
+  assert.deepEqual(differences(cheap, strong), ["model: m1 → m2", "effort: none → high"]);
+  assert.deepEqual(differences(cheap, kit), [
+    "plugins: none → kit-dev, kit-ci from ../kit (main, plugins), as of each task", 'settings: none → {"a":1}', "repoFiles: none → .claude",
+  ]);
+  assert.deepEqual(differences(kit, { ...kit, plugins: { ...kit.plugins!, at: "c".repeat(40) }, instructions: "x.md" }), [
+    "plugins: kit-dev, kit-ci from ../kit (main, plugins), as of each task → kit-dev, kit-ci from ../kit (main, plugins), at cccccccccccc", "instructions: none → x.md",
+  ]);
+});
+
+test("a kit that never loaded, or that no run used, is pointed out", () => {
+  const all = ["kit-dev@1.0.0", "kit-ci@1.0.0"];
+  const skills = ["kit-dev:work-step", "built-in"];
+  const used = record({ setup: "kit", plugins: all, skills, skillsUsed: ["kit-dev:work-step"] });
+  assert.equal(loadedNote(kit, [used]), null);
+  assert.equal(loadedNote(setups.setups[0]!, [record()]), null, "a setup with no plugins has nothing to load");
+  assert.equal(loadedNote(kit, []), null, "no runs, so nothing is known");
+  assert.match(loadedNote(kit, [record({ setup: "kit", outcome: "error" })])!, /never loaded .* in any of its 1 run/);
+  assert.match(loadedNote(kit, [used, record({ setup: "kit", outcome: "error", plugins: ["kit-dev@1.0.0"] })])!, /didn't all load in 1 of its 2 runs/);
+  assert.match(loadedNote(kit, [record({ setup: "kit", plugins: all, skills, skillsUsed: ["built-in"] })])!, /no run used/);
+  assert.equal(loadedNote(kit, [record({ setup: "kit", plugins: all, skills, skillsUsed: ["work-step"] })]), null, "a skill called by its short name");
+});

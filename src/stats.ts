@@ -45,6 +45,48 @@ export function pairedDifference(
   };
 }
 
+// How likely a split at least this uneven is when neither setup is better: McNemar's exact
+// test, on the tasks only one of the two solved. Both directions count.
+export function signTest(onlyA: number, onlyB: number): number {
+  const n = onlyA + onlyB;
+  // Added up from logarithms: 0.5 ** n is 0 in floating point once n passes 1074.
+  let log = -n * Math.LN2, tail = 0;
+  for (let k = 0; k <= Math.min(onlyA, onlyB); k++) {
+    tail += Math.exp(log);
+    log += Math.log((n - k) / (k + 1));
+  }
+  return Math.min(1, 2 * tail);
+}
+
+// The z that a normal variable passes with probability p, for p up to 0.5.
+export function upperZ(p: number): number {
+  const above = (x: number) => {
+    let term = x, sum = x;
+    for (let k = 3; term > 1e-17; k += 2) sum += term *= (x * x) / k;
+    return 0.5 - (sum * Math.exp((-x * x) / 2)) / Math.sqrt(2 * Math.PI);
+  };
+  let low = 0, high = 8;
+  for (let i = 0; i < 60; i++) {
+    const mid = (low + high) / 2;
+    if (above(mid) > p) low = mid; else high = mid;
+  }
+  return low;
+}
+
+// Holm's correction for several tests at once: the smallest p-value has to pass
+// alpha / m, the next alpha / (m - 1), and so on, stopping at the first that doesn't.
+// The chance of any false result among them stays at alpha. level: what each was held to.
+export function holm(ps: readonly number[], alpha: number): { rejected: boolean; level: number }[] {
+  const out: { rejected: boolean; level: number }[] = new Array(ps.length);
+  let failedAt: number | null = null;
+  ps.map((p, i) => ({ p, i })).sort((a, b) => a.p - b.p).forEach(({ p, i }, rank) => {
+    const level = failedAt ?? alpha / (ps.length - rank);
+    if (failedAt === null && p > level) failedAt = level;
+    out[i] = { rejected: failedAt === null, level };
+  });
+  return out;
+}
+
 export function mean(values: readonly number[]): number {
   return values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length;
 }

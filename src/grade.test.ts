@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { claudeCommand, readClaude } from "./agents.ts";
 import { guessTraits, sizeOf, typeOf } from "./classify.ts";
 import { setups } from "./fixtures.ts";
-import { compare, score, type Graded } from "./grade.ts";
+import { compare, score, visibleFailure, type Graded } from "./grade.ts";
 import { parseJunit } from "./junit.ts";
 
 const graded = (results: Record<string, boolean>, extra: Partial<Graded> = {}): Graded => ({ prepared: true, applied: true, log: "", results: new Map(Object.entries(results)), ...extra });
@@ -44,10 +44,25 @@ test("a check rejects tests that can't tell a solution from nothing", () => {
 
 test("an attempt has to pass the proof and not break the guards", () => {
   const check = { inputs: "", ok: true, reason: "", failToPass: ["new"], passToPass: ["old"], unstable: ["flaky"] };
-  assert.deepEqual(score(check, graded({ new: true, old: true, flaky: false })), { passed: 2, total: 2, reason: "all required tests pass" });
+  assert.deepEqual(score(check, graded({ new: true, old: true, flaky: false })), { passed: 2, total: 2, broke: [], reason: "all required tests pass" });
   assert.match(score(check, graded({ new: true, old: false })).reason, /1 of 2 required tests fail, 1 of which passed before/);
   assert.equal(score(check, graded({})).passed, 0);
   assert.match(score(check, graded({}, { prepared: false })).reason, /doesn't build/);
+});
+
+test("a failure is visible only if a person without the hidden tests would see it", () => {
+  const check = { inputs: "", ok: true, reason: "", failToPass: ["tests/a.php::new"], passToPass: ["tests/a.php::old", "tests/added.php::guard"], unstable: [] };
+  const seen = (results: Record<string, boolean>, extra: Partial<Graded> = {}) => {
+    const g = graded(results, extra);
+    return visibleFailure(g, score(check, g), new Set(["tests/a.php"]));
+  };
+  const all = { "tests/a.php::new": true, "tests/a.php::old": true, "tests/added.php::guard": true };
+  assert.equal(visibleFailure(graded({}, { prepared: false }), score(check, graded({}, { prepared: false })), new Set()), true, "it doesn't build, even with no older test to break");
+  assert.equal(seen({ ...all, "tests/a.php::old": false }), true, "it broke a test the repo already had");
+  assert.equal(seen({ ...all, "tests/a.php::new": false }), false, "only the PR's new test fails");
+  assert.equal(seen({ ...all, "tests/added.php::guard": false }), false, "the broken test is in a file the PR added");
+  assert.equal(seen({}, { prepared: false, applied: false }), false, "a patch that doesn't apply is our problem, not something a person sees");
+  assert.equal(seen(all), false, "it passed");
 });
 
 const line = (o: object) => JSON.stringify({ type: "result", subtype: "success", is_error: false, total_cost_usd: 1.5, num_turns: 9, ...o });

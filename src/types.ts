@@ -112,6 +112,9 @@ export type RunRecord = Traits & {
   // "error" is a problem with the run, not the agent's work. It never counts as a failure.
   outcome: "pass" | "fail" | "error";
   reason: string;
+  // A failure a person would notice without the hidden tests: it ran out of time or money,
+  // changed nothing, doesn't build, or broke a test the repo already had.
+  visible: boolean;
   costUsd: number;
   // False when the run was cut off before it reported a cost, and the cap is used instead.
   costMeasured: boolean;
