@@ -9,7 +9,7 @@ import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, quality
 import { lastFiled, pluginNote, repoFilesProblem, resultState, unavailable } from "./extras.ts";
 import { checkTask } from "./grade.ts";
 import { draftInstruction, mine } from "./mine.ts";
-import { summarizeQuality } from "./quality.ts";
+import { summarizeQuality, unmeasured } from "./quality.ts";
 import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
 import { notReady, pending, requireKey, runAll, worstCase } from "./runner.ts";
 import { buildImage, closeAll } from "./sandbox.ts";
@@ -238,7 +238,10 @@ const commands: Record<string, () => Promise<void> | void> = {
       saveCheck(task, r);
       if (!r.ok) bad++;
       say(`  ${r.ok ? "OK" : `REJECTED: ${r.reason}`} (${r.failToPass.length} tests prove the change, ${r.passToPass.length} guard what worked, ${r.unstable.length} unstable)`);
-      if (r.quality) showQuality(r.quality);
+      if (r.quality) {
+        showQuality(r.quality);
+        if (unmeasured(r.quality).length) { bad++; say("  Not ready: a quality check couldn't be measured. Its log is in work/logs/."); }
+      }
     }
     if (bad) process.exitCode = 1;
   },

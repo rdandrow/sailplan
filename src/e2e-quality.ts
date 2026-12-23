@@ -9,7 +9,7 @@ import { run } from "./exec.ts";
 import { measureTree, solutionPatch } from "./grade.ts";
 import { runTrial } from "./runner.ts";
 import { buildImage, type Sandbox } from "./sandbox.ts";
-import { QUALITY_TOOLS, type Quality } from "./types.ts";
+import { QUALITY_TOOLS, type Quality, type RunRecord } from "./types.ts";
 
 const [repoName = "", id = ""] = process.argv.slice(2);
 const repo = loadRepo(repoName);
@@ -51,14 +51,16 @@ const loose = await trial(async (box) => {
     "eslint.config.js": "export default [{ ignores: ['**/*.ts'] }];\n",
     "tsconfig.json": strict.replace('"strict": true', '"strict": false'),
     "phpstan.neon": "parameters:\n    level: 0\n    paths:\n        - routes\n",
+    "resources/js/.editorconfig": "root = true\n[*]\nindent_style = tab\n",
+    "resources/js/tabs.ts": "export function tabs() {\n\treturn 1;\n}\n",
     "resources/js/quiet.ts": "// @ts-ignore\nexport const d: number = 'x';\n",
   })(box);
   // Added first, so the file it hides is still part of the change.
   await box.must("rm .prettierrc && git add -A && echo resources/js/unformatted.ts >> .gitignore");
 });
-// One more for ESLint: its rules don't allow @ts-ignore.
-assert.deepEqual(added(loose.quality), { ...added(found.quality), eslint: 2 });
-assert.deepEqual(loose.quality!.settings, repo.quality.settings.filter((s) => s !== ".editorconfig"));
+// One more for ESLint, whose rules don't allow @ts-ignore, and for Prettier, the tabs.
+assert.deepEqual(added(loose.quality), { ...added(found.quality), eslint: 2, prettier: 2 });
+assert.deepEqual(loose.quality!.settings, repo.quality.settings);
 assert.equal(loose.quality!.silenced, 1);
 ok("loosening or deleting the checkers' settings hides nothing, and is recorded, as is a silenced warning");
 
@@ -73,8 +75,15 @@ const unparsable = await trial(write({ "app/Broken.php": "<?php\nclass {{{\n" })
 assert.deepEqual([added(unparsable.quality).pint, added(unparsable.quality).phpstan], [null, null]);
 ok(`PHP that can't be parsed is not measured (${unparsable.quality!.checks.pint!.why})`);
 
+const unfinished = await trial(write({ ...mistakes, "resources/js/syntax.ts": "const = = ;\n" }));
+assert.equal(added(unfinished.quality).types, null);
+ok(`a TypeScript syntax error doesn't hide the type errors behind it (${unfinished.quality!.checks.types!.why})`);
+
 const patch = await solutionPatch(task, repo);
-const real = await trial((b) => b.must("cat > /tmp/p && git apply --whitespace=nowarn /tmp/p", { input: patch }));
+const saved: RunRecord[] = [];
+const real = await runTrial({ task, setup, repeat: 1 }, repo, config, async (b) => { await b.must("cat > /tmp/p && git apply --whitespace=nowarn /tmp/p", { input: patch }); return done; }, (r) => saved.push(r));
 assert.equal(real.outcome, "pass", real.reason);
 assert.deepEqual(real.quality, check.quality.real);
+assert.deepEqual(saved, [{ ...real, quality: null }]);
+ok("a run's result is ready to save before its quality is measured");
 ok("the real change measures the same in a run as in the task's check");

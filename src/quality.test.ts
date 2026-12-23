@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { repo } from "./fixtures.ts";
-import { changeOf, combine, newIssues, outsideTests, read, summarizeQuality, type Measured } from "./quality.ts";
+import { changeOf, combine, newIssues, outsideTests, read, summarizeQuality, unmeasured, type Measured } from "./quality.ts";
 import type { Quality, QualityTool } from "./types.ts";
 
 // Each output below was copied from the real tool in rd-blog's sandbox, then shortened.
@@ -48,6 +48,23 @@ test("a crashed check is not measured, never zero issues", () => {
   notMeasured("phpstan", out(1, stan([{ message: "Undefined property.", identifier: "property.notFound" }], ["Internal error: boom"])), /^Internal error: boom/);
   // With a syntax error PHPStan stops early: the count is only part of the issues.
   notMeasured("phpstan", out(1, stan([{ message: "Syntax error", identifier: "phpstan.parse" }]), "⚠️  Result is incomplete because of severe errors. ⚠️"), /incomplete/);
+});
+
+test("a syntax error means types weren't checked, since tsc stops there", () => {
+  const syntax = "resources/js/syn.ts(1,7): error TS1134: Variable declaration expected.\n";
+  notMeasured("types", out(2, syntax), /syntax error.*syn\.ts: TS1134/);
+  notMeasured("types", out(2, "a.tsx(1,7): error TS17008: JSX element 'a' has no corresponding closing tag.\n"), /syntax error/);
+  // Some errors about types have such numbers too. Beside any other, types were checked.
+  assert.equal(issues("types", out(2, "a.ts(1,2): error TS1117: Same name.\na.ts(1,7): error TS2322: No.\n")).length, 2);
+  assert.equal(issues("types", out(2, "a.ts(1,2): error TS18047: Possibly null.\n")).length, 1);
+});
+
+test("an issue in a PHP trait counts once, however many classes use it", () => {
+  const use = (...names: string[]) => out(1, JSON.stringify({ totals: {}, errors: [], files: Object.fromEntries(names.map((n) => [`/work/app/T.php (in context of class App\\${n})`,
+    { errors: 2, messages: [3, 9].map((line) => ({ message: `Access to an undefined property App\\${n}::$missing.`, line, identifier: "property.notFound" })) }])) }));
+  const two = issues("phpstan", use("UseA", "UseB"));
+  assert.deepEqual(two, [3, 9].map(() => ({ file: "app/T.php", what: "property.notFound: Access to an undefined property (the class using it)::$missing." })), "two mistakes, on two lines");
+  assert.deepEqual(newIssues(two, issues("phpstan", use("Another", "UseA", "UseB"))), [], "using the trait in one more class adds none");
 });
 
 test("for every tool, no output with a bad exit, a kill or a timeout is not measured", () => {
@@ -128,6 +145,12 @@ test("a run's quality is what it added to the starting code", () => {
     checks: { pint: { added: 1, why: "" }, types: { added: null, why: "timed out" }, eslint: { added: null, why: "the starting code couldn't be measured: crashed" } },
   }, "a check the starting code doesn't have (phpstan) is left out");
   assert.deepEqual(combine("h", { pint: m() }, {}, change, 10).checks, { pint: { added: null, why: "it didn't run" } });
+});
+
+test("checks that gave no measurement of the starting code or the real change are named", () => {
+  const real = (checks: Quality["checks"]): Quality => ({ inputs: "h", checks, silenced: 0, settings: [], lines: 1, realLines: 1 });
+  assert.deepEqual(unmeasured({ before: { pint: m(), types: { why: "x" }, eslint: m("old") }, real: real({ pint: { added: 0, why: "" }, types: { added: null, why: "x" }, eslint: { added: null, why: "x" } }) }), ["eslint", "types"]);
+  assert.deepEqual(unmeasured({ before: { pint: m("old") }, real: real({ pint: { added: 3, why: "" } }) }), [], "issues aren't a problem");
 });
 
 test("a setup's quality keeps what wasn't measured apart from zero", () => {

@@ -46,7 +46,7 @@ const readers: Record<QualityTool, (r: Result) => Issue[] | null> = {
     return r.code === 1 && found.length === 0 ? null : found;
   },
   // tsc --pretty false: one line for each error, and indented lines that explain it. An error
-  // with no file is about the settings, so nothing was checked.
+  // with no file is about the settings, so nothing was checked. See also syntaxOnly.
   types(r) {
     const found: Issue[] = [];
     for (const line of r.stdout.toString().split("\n")) {
@@ -60,12 +60,30 @@ const readers: Record<QualityTool, (r: Result) => Issue[] | null> = {
   // --error-format=json: exit 1 with issues. It prints notes on stderr, one of which says
   // the list is incomplete.
   phpstan(r) {
-    const d = json(r) as { files?: Record<string, { messages: { message: string; identifier?: string }[] }>; errors?: string[] } | undefined;
+    const d = json(r) as { files?: Record<string, { messages: { message: string; line?: number; identifier?: string }[] }>; errors?: string[] } | undefined;
     if (!d?.files || /incomplete/i.test(r.stderr)) return null;
-    const found = Object.entries(d.files).flatMap(([file, f]) => f.messages.map((m) => ({ file: plain(file), what: `${m.identifier ?? "error"}: ${m.message}` })));
+    // An issue in a trait is listed once for each class that uses it, as "T.php (in context
+    // of class X)". It's one mistake, and another class using the trait doesn't add one.
+    const inTraits = new Set<string>();
+    const found = Object.entries(d.files).flatMap(([key, f]) => {
+      const [, file = key, user] = /^(.*) \(in context of (.*)\)$/.exec(key) ?? [];
+      return f.messages.flatMap((m) => {
+        if (user === undefined) return [{ file: plain(file), what: `${m.identifier ?? "error"}: ${m.message}` }];
+        const what = `${m.identifier ?? "error"}: ${m.message.replaceAll(user.replace(/^class /, ""), "(the class using it)")}`;
+        const id = `${file}\0${m.line}\0${what}`;
+        if (inTraits.has(id)) return [];
+        inTraits.add(id);
+        return [{ file: plain(file), what }];
+      });
+    });
     return r.code === (found.length ? 1 : 0) ? found : null;
   },
 };
+
+// tsc looks at types only once every file parses, so a list of syntax errors alone leaves out
+// any type errors. A few errors about types have syntax-error numbers too. When they're the
+// only ones, this is wrongly true, which is the safe way round.
+const syntaxOnly = (issues: readonly Issue[]) => issues.length > 0 && issues.every((i) => /^TS(1|17)\d{3}:/.test(i.what));
 
 export function read(tool: QualityTool, r: Result): Measured {
   if (r.timedOut) return crash(r);
@@ -76,6 +94,7 @@ export function read(tool: QualityTool, r: Result): Measured {
     if (Array.isArray(errors) && errors.length) return { why: String(errors[0]).slice(0, 200) };
   }
   const issues = readers[tool](r);
+  if (tool === "types" && issues && syntaxOnly(issues)) return { why: `a syntax error stopped it before it checked types: ${issues[0]!.file}: ${issues[0]!.what}`.slice(0, 250) };
   return issues ? { issues } : crash(r);
 }
 
@@ -141,6 +160,11 @@ export function combine(inputs: string, before: Measurements, after: Measurement
       : { added: newIssues(b.issues, a.issues).length, why: "" };
   }
   return { inputs, checks, ...change, realLines };
+}
+
+// The checks that apply to a task but gave no measurement on its starting code or real change.
+export function unmeasured(q: { before: Measurements; real: Quality }): string[] {
+  return QUALITY_TOOLS.filter((t) => { const [b, r] = [q.before[t], q.real.checks[t]]; return b && ("why" in b || !r || r.added === null); });
 }
 
 export type QualitySummary = {

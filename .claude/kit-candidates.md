@@ -74,5 +74,6 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   accept only output that is fully understood, with the exit code that goes with it.
   Evidence: Sailplan plan step 4. Pint's JSON lists no files when PHP doesn't parse, and
   says so only on stderr; PHPStan's JSON is a short list with "Result is incomplete" on
-  stderr; `tsc` with no config prints its help and exits 1. Also restore the checker's
+  stderr; `tsc` with no config prints its help and exits 1, and with one syntax error lists
+  no type errors (`/code-review` found that one). Also restore the checker's
   settings from the base before measuring a change, or the change can loosen them.

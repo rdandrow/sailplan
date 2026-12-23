@@ -32,7 +32,8 @@ something while an agent can't see or change what grades it (`CLAUDE.md` rule 3)
    counts differently. Tasks then ask for a re-check, and results that were paid for stay.
    - Run the real tool first on clean code, a mistake, a file it can't parse, and settings
      it can't read or that are missing. Copy those outputs into `src/quality.test.ts`.
-     A crash can look clean: Pint prints an empty file list for PHP it can't parse.
+     A crash can look clean: Pint prints an empty file list for PHP it can't parse, and
+     one syntax error makes `tsc` list no type errors at all.
    - Accept only output the reader fully understands, with the exit code that goes with
      it. Everything else is "not measured", with the reason.
    - Name the tool's settings file in `settings` and in the command, and add a loosened

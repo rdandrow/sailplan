@@ -99,14 +99,17 @@ export async function measureQuality(image: string, task: Task, repo: RepoConfig
   return combine(qualityInputs(task, repo), before, tried, changeOf(patch, repo), realLines);
 }
 
+// The same for both patches, whatever the owner's git settings: their sizes are compared.
+const DIFF = ["--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--diff-algorithm=myers", "--find-renames", "--unified=3"];
+
 export async function solutionPatch(task: Task, repo: RepoConfig): Promise<Buffer> {
-  return run("git", ["-C", repo.path, "diff", "--binary", "--no-color", "--no-ext-diff", task.base, task.solution, "--", ".", ...excluded(repo)]);
+  return run("git", ["-C", repo.path, "diff", ...DIFF, task.base, task.solution, "--", ".", ...excluded(repo)]);
 }
 
 // The agent's changes since the starting commit, without its edits to the tests.
 export async function agentPatch(box: Sandbox, repo: RepoConfig): Promise<Buffer> {
   const paths = [".", ...excluded(repo)].map(quote).join(" ");
-  return box.must(`git add -A && git diff --cached --binary --no-color --no-ext-diff "$(git rev-list --max-parents=0 HEAD | tail -1)" -- ${paths}`);
+  return box.must(`git add -A && git diff --cached ${DIFF.join(" ")} "$(git rev-list --max-parents=0 HEAD | tail -1)" -- ${paths}`);
 }
 
 // Sorts the tests by what they did before and after the real change.

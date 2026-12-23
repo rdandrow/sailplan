@@ -117,12 +117,15 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    "not measured", never as zero issues.
    *Decided:* they run in a new sandbox of their own, so they can't affect a grade, and have
    their own hash, so changing one later doesn't set paid results aside. `check` measures
-   the untouched code and the real change, and no run starts until it has. The checkers'
+   the untouched code and the real change, and no run starts until every check that applies has been
+   measured. A run is saved once it's graded, before its quality is measured, so stopping
+   then loses nothing that was paid for. The checkers'
    settings are put back as they were first, so an agent can't loosen them. Issues in the
    tests don't count: an agent's edits to tests are left out, so an old test may not match
    its code. `results` shows them for every change, solved or not.
    *Found:* a crash can look clean. Pint lists no files when it can't parse one, and
-   PHPStan gives a short list; both say so only on stderr.
+   PHPStan gives a short list; both say so only on stderr. One syntax error makes the type
+   check skip every type error. All three show as "not measured".
 5. **"Try cheap first, then escalate" in the backtest.** *Done 2026-12-22, before step 4,
    which it doesn't depend on.* Two estimates from the same runs:
    every failure noticed, and only those a person would see without the hidden tests (it

@@ -24,7 +24,8 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
     `setups.yaml`; none for the plan file or a repo file's fields
   - Files the tool writes and reads back: `data/tasks/<repo>/<id>/task.yaml` (`Task`) and
     `check.json` (`CheckResult`), and `data/runs.jsonl` (`RunRecord`, one JSON object a
-    line, only ever added to; no paid run has made one yet). `check.json` and
+    line, only ever added to; a run is added once graded and again with its quality, and
+    `loadRuns` keeps the last; no paid run has made one yet). `check.json` and
     `runs.jsonl` are read without checking their fields, so a new field is missing from
     older ones
   - Output other programs can read: `recommend --json` (built in `src/cli.ts`; no doc or

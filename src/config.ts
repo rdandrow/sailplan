@@ -167,13 +167,17 @@ const runsPath = () => at("data", "runs.jsonl");
 
 export function loadRuns(): RunRecord[] {
   if (!existsSync(runsPath())) return [];
-  return readFileSync(runsPath(), "utf8").split("\n").filter(Boolean).map((line, i) => {
+  // A run is written once it's graded and again with its quality, so the last line for it counts.
+  const runs = new Map<string, RunRecord>();
+  for (const [i, line] of readFileSync(runsPath(), "utf8").split("\n").filter(Boolean).entries()) {
     try {
-      return JSON.parse(line) as RunRecord;
+      const r = JSON.parse(line) as RunRecord;
+      runs.set([r.at, r.repo, r.task, r.setup, r.repeat].join("|"), r);
     } catch {
       throw new UserError(`${runsPath()}:${i + 1} isn't valid JSON`);
     }
-  });
+  }
+  return [...runs.values()];
 }
 
 export function appendRun(r: RunRecord): void {

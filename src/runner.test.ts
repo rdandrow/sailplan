@@ -17,7 +17,7 @@ const { record, repo: baseRepo, setups, task } = await import("./fixtures.ts");
 const config = await import("./config.ts");
 const { mine } = await import("./mine.ts");
 const { exportCommit, overlayTar } = await import("./sandbox.ts");
-const { existingTests } = await import("./grade.ts");
+const { existingTests, solutionPatch } = await import("./grade.ts");
 const { notReady, pending, runAll, worstCase } = await import("./runner.ts");
 
 const repo = { ...baseRepo, path: join(root, "app") };
@@ -37,6 +37,9 @@ test("a task runs only once it is checked, unchanged since, and reviewed", () =>
   const { quality: _, ...old } = good;
   config.saveCheck(task, old);
   assert.match(notReady(task, repo)!, /quality measured again/, "checked before quality was measured");
+  config.saveCheck(task, good);
+  config.saveCheck(task, { ...good, quality: { ...good.quality, before: { phpstan: { why: "timed out" } } } });
+  assert.match(notReady(task, repo)!, /couldn't be measured: phpstan/);
   config.saveCheck(task, good);
   const other = { ...repo, quality: { settings: ["pint.json"], checks: [] } };
   assert.match(notReady(task, other)!, /quality measured again/);
@@ -69,6 +72,37 @@ test("spending never passes the limit, even if every run costs its cap", async (
   assert.deepEqual([r.ran, r.spent, r.saved], [2, 10, 2]);
   assert.match(r.stopped!, /\$12 limit/);
   assert.equal((await runWith([{ costUsd: 5 }], 4)).ran, 0);
+});
+
+test("a graded run is saved before its quality is measured, and then counts once", async () => {
+  const graded = record({ costUsd: 5 });
+  const lines: RunRecord[] = [];
+  const stop = runAll(trials.slice(0, 1), repo, setups, 5, () => {}, async (_t, _r, _c, _e, save) => { save!(graded); throw new Error("stopped"); }, (r) => lines.push(r));
+  await assert.rejects(stop, /stopped/);
+  assert.deepEqual(lines, [graded], "stopping while it's measured loses nothing");
+
+  config.appendRun(graded);
+  config.appendRun(record({ costUsd: 5, task: "pr-2" }));
+  config.appendRun({ ...graded, quality: quality("h") });
+  const runs = config.loadRuns();
+  assert.deepEqual(runs.map((r) => [r.task, r.quality?.inputs]), [["pr-1", "h"], ["pr-2", undefined]]);
+  rmSync(join(root, "data/runs.jsonl"));
+});
+
+test("a patch is written the same way whatever the owner's git settings", async () => {
+  const dir = join(root, "diffs");
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@localhost", ...args]).toString().trim();
+  put("diffs/a.txt", Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n"));
+  // Moved lines that the patience algorithm matches differently.
+  put("diffs/c.txt", "x\nx\nonly\n");
+  git("init", "-q"); git("add", "-A"); git("commit", "-qm", "one");
+  const base = git("rev-parse", "HEAD");
+  git("mv", "a.txt", "b.txt"); put("diffs/b.txt", readFileSync(join(dir, "b.txt"), "utf8").replace("line 9", "line nine")); put("diffs/c.txt", "only\nx\nx\n"); git("commit", "-qam", "two");
+  const patch = () => solutionPatch({ ...task, base, solution: "HEAD" }, { ...repo, path: dir });
+  const plain = (await patch()).toString();
+  assert.match(plain, /^diff --git a\/a\.txt b\/b\.txt\nsimilarity/);
+  for (const [k, v] of [["noprefix", "true"], ["renames", "false"], ["context", "9"], ["algorithm", "patience"]] as const) git("config", `diff.${k}`, v);
+  assert.equal((await patch()).toString(), plain);
 });
 
 test("three broken runs in a row stop everything", async () => {

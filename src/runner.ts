@@ -4,6 +4,7 @@ import { API_HOST, API_KEY, attempt, NOTHING_LOADED, promptFor, type Attempt } f
 import { appendRun, at, checkInputs, instruction, loadCheck, qualityInputs, taskHash, UserError } from "./config.ts";
 import { installExtras, resolveExtras, runSetupHash, unavailable } from "./extras.ts";
 import { agentPatch, existingTests, grade, measureQuality, score, visibleFailure } from "./grade.ts";
+import { unmeasured } from "./quality.ts";
 import { buildImage, Sandbox } from "./sandbox.ts";
 import type { RepoConfig, RunRecord, Setup, SetupsConfig, Task } from "./types.ts";
 
@@ -17,6 +18,8 @@ export function notReady(task: Task, repo: RepoConfig): string | null {
   if (!check.ok) return `failed its check: ${check.reason}`;
   // Runs cost money, so none starts until its quality can be measured too.
   if (check.quality?.real.inputs !== qualityInputs(task, repo)) return "needs its quality measured again (run check)";
+  const missing = unmeasured(check.quality);
+  if (missing.length) return `has quality checks that couldn't be measured: ${missing.join(", ")} (run check)`;
   return task.instruction === "ready" ? null : "still has a draft instruction";
 }
 
@@ -42,7 +45,9 @@ const redact = (text: string) => {
   return key ? text.replaceAll(key, "[redacted]") : text;
 };
 
-export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, execute: typeof attempt = attempt): Promise<RunRecord> {
+// graded: called with the result before its quality is measured, which takes minutes. Saving
+// it there means that stopping then doesn't lose a run that was paid for.
+export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, execute: typeof attempt = attempt, graded: (r: RunRecord) => void = () => {}): Promise<RunRecord> {
   const { task, setup, repeat } = t;
   const check = loadCheck(task)!;
   const started = new Date();
@@ -101,15 +106,20 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
   };
   if (a.status !== "finished") return record;
   if (patch.length === 0) return { ...record, reason: "changed nothing", visible: true };
+  let result: RunRecord;
+  let applied: boolean;
   try {
     const existing = await existingTests(task, repo);
-    const graded = await grade(image, task, repo, patch, `${name}.log`);
-    const s = score(check, graded);
-    const quality = graded.applied && check.quality ? await measureQuality(image, task, repo, check.quality.before, patch, check.quality.real.realLines, `${name}-quality.log`) : null;
-    return { ...record, quality, outcome: s.passed === s.total ? "pass" : "fail", reason: s.reason, visible: visibleFailure(graded, s, existing), testsPassed: s.passed };
+    const g = await grade(image, task, repo, patch, `${name}.log`);
+    const s = score(check, g);
+    result = { ...record, outcome: s.passed === s.total ? "pass" : "fail", reason: s.reason, visible: visibleFailure(g, s, existing), testsPassed: s.passed };
+    applied = g.applied;
   } catch (e) {
     return { ...record, outcome: "error", reason: `grading broke: ${(e as Error).message.slice(0, 200)}` };
   }
+  if (!applied || !check.quality) return result;
+  graded(result);
+  return { ...result, quality: await measureQuality(image, task, repo, check.quality.before, patch, check.quality.real.realLines, `${name}-quality.log`) };
 }
 
 // The setup's plugins Claude Code didn't say it loaded. With no init line, there's no
@@ -133,7 +143,8 @@ export async function runAll(
     const next = t.setup.agent === "claude-code" ? c.perRunCapUsd : 0;
     if (spent + next > maxUsd) return { spent, ran, stopped: `the next run could pass the $${maxUsd} limit` };
     say(`${t.task.id} with ${t.setup.name}, try ${t.repeat}...`);
-    const r = await one(t, repo, c);
+    // Saved again once its quality is measured: loadRuns keeps the last.
+    const r = await one(t, repo, c, undefined, save);
     save(r);
     ran++;
     spent += r.costUsd;
