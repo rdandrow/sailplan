@@ -185,12 +185,12 @@ test("the backtest can't be won by seeing the answer: each task is held out", ()
 test("trying the cheap setup first is estimated two ways: every failure noticed, and only the visible ones", () => {
   // Ten tasks: cheap solves six. A person would see two of its four failures. Strong solves
   // all but the last, one of those two.
-  const cheap = cells("cheap", ones(6) + "0000", 1).map((c, i) => ({ ...c, visible: i >= 8 }));
-  const strong = cells("strong", ones(9) + "0", 3);
-  // Listed dearest first, so the order must come from the costs.
+  const cheap = cells("small", ones(6) + "0000", 1).map((c, i) => ({ ...c, visible: i >= 8 }));
+  const strong = cells("big", ones(9) + "0", 3);
+  // The dearer one is listed first and its name sorts first, so the order must come from the costs.
   const [e, ...more] = backtest([...strong, ...cheap], policy).escalations;
   assert.deepEqual(more, []);
-  assert.deepEqual([e!.first, e!.then, e!.tasks, e!.failures, e!.visible], ["cheap", "strong", 10, 4, 2]);
+  assert.deepEqual([e!.first, e!.then, e!.tasks, e!.failures, e!.visible], ["small", "big", 10, 4, 2]);
   assert.deepEqual(e!.alwaysThen, { passed: 9, costPerTask: 3 });
   assert.deepEqual(e!.everyFailure, { passed: 9, costPerTask: (10 * 1 + 4 * 3) / 10 });
   assert.deepEqual(e!.visibleOnly, { passed: 7, costPerTask: (10 * 1 + 2 * 3) / 10 });

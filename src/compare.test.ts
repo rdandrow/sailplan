@@ -202,5 +202,6 @@ test("a kit that never loaded, or that no run used, is pointed out", () => {
   assert.match(note(kit, [unused])!, /no run compared here used/);
   assert.match(note(kit, [{ ...used, outcome: "error" }, unused])!, /no run compared here used/, "only a broken run used one");
   assert.match(note(kit, [used, unused], [unused])!, /no run compared here used/, "only a run on another task used one");
+  assert.equal(note(kit, [used], []), null, "no run was compared, so there's nothing to say about their skills");
   assert.equal(note(kit, [record({ setup: "kit", plugins: all, skills, skillsUsed: ["work-step"] })]), null, "a skill called by its short name");
 });
