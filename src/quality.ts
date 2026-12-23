@@ -46,7 +46,7 @@ const readers: Record<QualityTool, (r: Result) => Issue[] | null> = {
     return r.code === 1 && found.length === 0 ? null : found;
   },
   // tsc --pretty false: one line for each error, and indented lines that explain it. An error
-  // with no file is about the settings, so nothing was checked. See also syntaxOnly.
+  // with no file is about the settings, so nothing was checked. See also PLANTED.
   types(r) {
     const found: Issue[] = [];
     for (const line of r.stdout.toString().split("\n")) {
@@ -80,10 +80,10 @@ const readers: Record<QualityTool, (r: Result) => Issue[] | null> = {
   },
 };
 
-// tsc looks at types only once every file parses, so a list of syntax errors alone leaves out
-// any type errors. A few errors about types have syntax-error numbers too. When they're the
-// only ones, this is wrongly true, which is the safe way round.
-const syntaxOnly = (issues: readonly Issue[]) => issues.length > 0 && issues.every((i) => /^TS(1|17)\d{3}:/.test(i.what));
+// The command for the type check adds a file with this name and one type error. tsc stops
+// before it looks at types when any file doesn't parse, and says nothing about it. So the
+// planted error is the proof that types were checked.
+export const PLANTED = "sailplan-planted.ts";
 
 export function read(tool: QualityTool, r: Result): Measured {
   if (r.timedOut) return crash(r);
@@ -94,7 +94,11 @@ export function read(tool: QualityTool, r: Result): Measured {
     if (Array.isArray(errors) && errors.length) return { why: String(errors[0]).slice(0, 200) };
   }
   const issues = readers[tool](r);
-  if (tool === "types" && issues && syntaxOnly(issues)) return { why: `a syntax error stopped it before it checked types: ${issues[0]!.file}: ${issues[0]!.what}`.slice(0, 250) };
+  if (tool === "types" && issues) {
+    const own = issues.filter((i) => !i.file.endsWith(`/${PLANTED}`));
+    if (own.length < issues.length) return { issues: own };
+    return { why: `it stopped before it checked types${own.length ? `: ${own[0]!.file}: ${own[0]!.what}` : ""}`.slice(0, 250) };
+  }
   return issues ? { issues } : crash(r);
 }
 

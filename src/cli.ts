@@ -12,7 +12,7 @@ import { draftInstruction, mine } from "./mine.ts";
 import { summarizeQuality, unmeasured } from "./quality.ts";
 import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
 import { notReady, pending, requireKey, runAll, worstCase } from "./runner.ts";
-import { buildImage, closeAll } from "./sandbox.ts";
+import { buildImage, closeAll, stop, stopping } from "./sandbox.ts";
 import { simulate } from "./simulate.ts";
 import { LAYERS, SIZES, TYPES, QUALITY_TOOLS, type CheckResult, type Quality, type RunRecord, type Setup, type Traits } from "./types.ts";
 
@@ -398,7 +398,13 @@ const commands: Record<string, () => Promise<void> | void> = {
   },
 };
 
-process.once("SIGINT", () => { console.error("\nStopping and removing containers..."); void closeAll().finally(() => process.exit(130)); });
+// The command is left to finish, so a run that was paid for is still recorded. It can't take
+// long with its containers gone, but it isn't waited for forever. A second Ctrl-C ends it now.
+process.once("SIGINT", () => {
+  console.error("\nStopping and removing containers...");
+  process.once("SIGINT", () => process.exit(130));
+  void stop().finally(() => setTimeout(() => process.exit(130), 10_000).unref());
+});
 
 const command = positionals[0];
 if (flags.help || !command) say(HELP);
@@ -408,7 +414,8 @@ else {
     await commands[command]!();
   } catch (e) {
     if (!(e instanceof UserError)) await closeAll();
-    console.error(e instanceof UserError ? e.message : e);
+    if (!stopping()) console.error(e instanceof UserError ? e.message : e);
     process.exitCode = 1;
   }
+  if (stopping()) process.exit(130);
 }

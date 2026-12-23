@@ -125,7 +125,8 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    its code. `results` shows them for every change, solved or not.
    *Found:* a crash can look clean. Pint lists no files when it can't parse one, and
    PHPStan gives a short list; both say so only on stderr. One syntax error makes the type
-   check skip every type error. All three show as "not measured".
+   check skip every type error, so its command plants one, and counts nothing unless that
+   one is found. All three show as "not measured".
 5. **"Try cheap first, then escalate" in the backtest.** *Done 2026-12-22, before step 4,
    which it doesn't depend on.* Two estimates from the same runs:
    every failure noticed, and only those a person would see without the hidden tests (it

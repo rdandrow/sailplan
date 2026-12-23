@@ -3,7 +3,7 @@ import { matchesAny } from "./classify.ts";
 import { run } from "./exec.ts";
 import { parseJunit } from "./junit.ts";
 import { changeOf, combine, outsideTests, read } from "./quality.ts";
-import { overlayTar, Sandbox, writeLog } from "./sandbox.ts";
+import { overlayTar, Sandbox, stopping, whole, writeLog } from "./sandbox.ts";
 import type { CheckResult, Measurements, Quality, QualityCheck, RepoConfig, Task } from "./types.ts";
 
 export type Graded = { prepared: boolean; applied: boolean; results: Map<string, boolean>; log: string };
@@ -16,7 +16,9 @@ const excluded = (repo: RepoConfig) => [...repo.overlay, ...repo.strip].flatMap(
 // Runs the PR's own tests on the starting code plus a patch. Always in a new sandbox,
 // and with the tests put in afterwards, so nothing an agent did to its own copy of the
 // tests or dependencies can affect its grade.
-export async function grade(image: string, task: Task, repo: RepoConfig, patch: Buffer | null, logName: string): Promise<Graded> {
+export const grade = (...args: Parameters<typeof gradeTree>): Promise<Graded> => whole(gradeTree(...args));
+
+async function gradeTree(image: string, task: Task, repo: RepoConfig, patch: Buffer | null, logName: string): Promise<Graded> {
   const results = new Map<string, boolean>();
   let log = "";
   const box = await Sandbox.start(image, repo);
@@ -55,7 +57,9 @@ export async function grade(image: string, task: Task, repo: RepoConfig, patch: 
 // sandbox of its own, so no check can affect a grade. The tests are the starting code's, and
 // issues in them don't count: an agent's edits to tests are left out of its patch, so an old
 // test may not match the new code.
-export async function measureTree(image: string, repo: RepoConfig, patch: Buffer | null, logName: string): Promise<Measurements> {
+export const measureTree = (...args: Parameters<typeof measure>): Promise<Measurements> => whole(measure(...args));
+
+async function measure(image: string, repo: RepoConfig, patch: Buffer | null, logName: string): Promise<Measurements> {
   const found: Measurements = {};
   let log = "";
   const box = await Sandbox.start(image, repo);
@@ -89,10 +93,11 @@ export async function measureTree(image: string, repo: RepoConfig, patch: Buffer
   }
 }
 
-// What a change added to the starting code's issues, which its check measured. Never
-// throws: a check that breaks must not cost a run its result.
+// What a change added to the starting code's issues, which its check measured. Throws only
+// when the tool is stopped: a check that breaks must not cost a run its result.
 export async function measureQuality(image: string, task: Task, repo: RepoConfig, before: Measurements, patch: Buffer, realLines: number, logName: string): Promise<Quality> {
   const tried = await measureTree(image, repo, patch, logName).catch((e: unknown) => {
+    if (stopping()) throw e;
     const why = `the sandbox broke: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`;
     return Object.fromEntries(repo.quality.checks.map((c) => [c.tool, { why }])) as Measurements;
   });

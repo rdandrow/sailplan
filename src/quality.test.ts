@@ -9,6 +9,7 @@ const out = (code: number, stdout: string, stderr = "", timedOut = false) => ({ 
 const pint = (files: string[]) => JSON.stringify({ about: "PHP CS Fixer", files: files.map((name) => ({ name })), time: { total: 0 }, memory: 0 });
 const eslint = (messages: object[]) => JSON.stringify([{ filePath: "/work/resources/js/zz.ts", messages, suppressedMessages: [{ ruleId: "x", severity: 2, message: "quiet" }] }]);
 const stan = (messages: object[], errors: string[] = []) => JSON.stringify({ totals: { errors: errors.length, file_errors: messages.length }, files: messages.length ? { "/work/app/Zz.php": { errors: messages.length, messages } } : [], errors });
+const planted = "resources/js/sailplan-planted.ts(1,14): error TS2322: Type 'null' is not assignable to type 'number'.\n";
 const issues = (tool: QualityTool, r: ReturnType<typeof out>) => { const m = read(tool, r); assert.ok("issues" in m, `not measured: ${"why" in m && m.why}`); return m.issues; };
 const notMeasured = (tool: QualityTool, r: ReturnType<typeof out>, why: RegExp) => { const m = read(tool, r); assert.ok("why" in m, `counted as ${JSON.stringify(m)}`); assert.match(m.why, why); };
 
@@ -16,7 +17,7 @@ test("each tool's clean result is no issues", () => {
   assert.deepEqual(issues("pint", out(0, pint([]))), []);
   assert.deepEqual(issues("prettier", out(0, "")), []);
   assert.deepEqual(issues("eslint", out(0, eslint([]))), []);
-  assert.deepEqual(issues("types", out(0, "")), []);
+  assert.deepEqual(issues("types", out(2, planted)), []);
   assert.deepEqual(issues("phpstan", out(0, stan([]), "Note: Using configuration file /work/phpstan.neon.\n")), []);
 });
 
@@ -25,7 +26,7 @@ test("each tool's issues are read, with the file and without the line number", (
   assert.deepEqual(issues("prettier", out(1, "resources/js/zz.ts\nresources/js/zz.vue\n")).map((i) => i.file), ["resources/js/zz.ts", "resources/js/zz.vue"]);
   assert.deepEqual(issues("eslint", out(1, eslint([{ ruleId: "prefer-const", severity: 2, message: "Use const.", line: 2 }, { ruleId: null, fatal: true, severity: 2, message: "Parsing error" }]))),
     [{ file: "resources/js/zz.ts", what: "prefer-const: Use const." }, { file: "resources/js/zz.ts", what: "error: Parsing error" }]);
-  assert.deepEqual(issues("types", out(2, "resources/js/zz.ts(1,7): error TS2322: Type 'string' is not assignable.\n  Because of this.\n")),
+  assert.deepEqual(issues("types", out(2, planted + "resources/js/zz.ts(1,7): error TS2322: Type 'string' is not assignable.\n  Because of this.\n")),
     [{ file: "resources/js/zz.ts", what: "TS2322: Type 'string' is not assignable." }]);
   assert.deepEqual(issues("phpstan", out(1, stan([{ message: "Undefined property.", line: 4, identifier: "property.notFound" }]))),
     [{ file: "app/Zz.php", what: "property.notFound: Undefined property." }]);
@@ -41,7 +42,7 @@ test("a crashed check is not measured, never zero issues", () => {
   notMeasured("eslint", out(2, "", "\nOops! Something went wrong! :(\n"), /went wrong/);
   notMeasured("eslint", out(0, "[]"), /no files/);
   notMeasured("types", out(1, "Version 5.9.3\ntsc: The TypeScript Compiler - Version 5.9.3\n"), /Version 5\.9\.3/);
-  notMeasured("types", out(1, "a.ts(1,7): error TS2322: No.\nTypeError: x is not a function\n"), /TypeError/);
+  notMeasured("types", out(1, planted + "a.ts(1,7): error TS2322: No.\nTypeError: x is not a function\n"), /TypeError/);
   notMeasured("types", out(2, "error TS18003: No inputs were found in config file.\n"), /No inputs/);
   notMeasured("phpstan", out(1, "", "Application bootstrap failed"), /bootstrap failed/);
   notMeasured("phpstan", out(1, stan([], ["Internal error: boom"])), /boom/);
@@ -50,13 +51,11 @@ test("a crashed check is not measured, never zero issues", () => {
   notMeasured("phpstan", out(1, stan([{ message: "Syntax error", identifier: "phpstan.parse" }]), "⚠️  Result is incomplete because of severe errors. ⚠️"), /incomplete/);
 });
 
-test("a syntax error means types weren't checked, since tsc stops there", () => {
-  const syntax = "resources/js/syn.ts(1,7): error TS1134: Variable declaration expected.\n";
-  notMeasured("types", out(2, syntax), /syntax error.*syn\.ts: TS1134/);
-  notMeasured("types", out(2, "a.tsx(1,7): error TS17008: JSX element 'a' has no corresponding closing tag.\n"), /syntax error/);
-  // Some errors about types have such numbers too. Beside any other, types were checked.
-  assert.equal(issues("types", out(2, "a.ts(1,2): error TS1117: Same name.\na.ts(1,7): error TS2322: No.\n")).length, 2);
-  assert.equal(issues("types", out(2, "a.ts(1,2): error TS18047: Possibly null.\n")).length, 1);
+test("types count as checked only if the planted error was found", () => {
+  notMeasured("types", out(0, ""), /stopped before it checked types$/);
+  for (const e of ["a.ts(1,7): error TS1134: Variable declaration expected.", "a.tsx(1,25): error TS2657: One parent element.", "a.js(1,10): error TS8010: Only in TypeScript files."])
+    notMeasured("types", out(2, e + "\n"), /stopped before it checked types: a\.\w+: TS/);
+  assert.equal(issues("types", out(2, `${planted}a.ts(1,8): error TS1192: No default export.\n`)).length, 1);
 });
 
 test("an issue in a PHP trait counts once, however many classes use it", () => {

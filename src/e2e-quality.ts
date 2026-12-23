@@ -84,6 +84,7 @@ const saved: RunRecord[] = [];
 const real = await runTrial({ task, setup, repeat: 1 }, repo, config, async (b) => { await b.must("cat > /tmp/p && git apply --whitespace=nowarn /tmp/p", { input: patch }); return done; }, (r) => saved.push(r));
 assert.equal(real.outcome, "pass", real.reason);
 assert.deepEqual(real.quality, check.quality.real);
-assert.deepEqual(saved, [{ ...real, quality: null }]);
+assert.deepEqual(saved.map((r) => ({ ...r, quality: null })), [{ ...real, quality: null }]);
+assert.deepEqual(Object.values(added(saved[0]!.quality)), QUALITY_TOOLS.map(() => null), "nothing is measured yet, and it says so");
 ok("a run's result is ready to save before its quality is measured");
 ok("the real change measures the same in a run as in the task's check");

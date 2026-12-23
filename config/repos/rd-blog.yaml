@@ -41,5 +41,11 @@ quality:
     - { tool: pint, needs: vendor/bin/pint, command: "vendor/bin/pint --test --format=json" }
     - { tool: prettier, needs: .prettierrc, command: "npx prettier --config .prettierrc --no-editorconfig --list-different resources/" }
     - { tool: eslint, needs: eslint.config.js, command: "npx eslint --config eslint.config.js --format json ." }
-    - { tool: types, needs: tsconfig.json, command: "npx vue-tsc --noEmit --pretty false --project tsconfig.json" }
+    # The planted type error proves that types were checked: see PLANTED in src/quality.ts.
+    - tool: types
+      needs: tsconfig.json
+      command: >-
+        echo 'export const planted: number = null;' > resources/js/sailplan-planted.ts;
+        npx vue-tsc --noEmit --pretty false --project tsconfig.json; code=$?;
+        rm -f resources/js/sailplan-planted.ts; exit $code
     - { tool: phpstan, needs: phpstan.neon, command: "vendor/bin/phpstan analyse --configuration=phpstan.neon --error-format=json --no-progress --memory-limit=2G" }

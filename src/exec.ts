@@ -5,7 +5,9 @@ export type Options = { input?: Buffer | string; timeoutMs?: number; cwd?: strin
 
 export function tryRun(command: string, args: readonly string[], options: Options = {}): Promise<Result> {
   return new Promise((done, fail) => {
-    const child = spawn(command, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(command, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ["pipe", "pipe", "pipe"],
+      // Its own process group, so Ctrl-C reaches only this process, which then stops in order.
+      detached: true });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     let timedOut = false;

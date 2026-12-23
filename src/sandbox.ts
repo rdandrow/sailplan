@@ -83,6 +83,21 @@ export async function rootTar(hostDir: string, name: string): Promise<Buffer> {
   }
 }
 
+let stopped = false;
+// Set when the owner stops the tool. What a sandbox gives after that is cut short, so it
+// must not count as a result.
+export const stopping = () => stopped;
+export function stop(): Promise<void> {
+  stopped = true;
+  return closeAll();
+}
+// Runs work whose result would be wrong if the tool was stopped part way.
+export async function whole<T>(work: Promise<T>): Promise<T> {
+  const result = await work;
+  if (stopped) throw new Error("stopped before it finished");
+  return result;
+}
+
 const open = new Set<Sandbox>();
 export async function closeAll(): Promise<void> {
   await Promise.all([...open].map((s) => s.close()));
@@ -97,6 +112,7 @@ export class Sandbox {
   // allowHosts: the only internet hosts reachable from inside. None by default.
   // secretEnv: names of variables passed through from this process, never written out.
   static async start(image: string, repo: RepoConfig, options: { allowHosts?: string[]; secretEnv?: string[] } = {}): Promise<Sandbox> {
+    if (stopped) throw new Error("stopped before it started");
     const box = new Sandbox();
     open.add(box);
     try {

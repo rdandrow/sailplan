@@ -4,8 +4,8 @@ import { API_HOST, API_KEY, attempt, NOTHING_LOADED, promptFor, type Attempt } f
 import { appendRun, at, checkInputs, instruction, loadCheck, qualityInputs, taskHash, UserError } from "./config.ts";
 import { installExtras, resolveExtras, runSetupHash, unavailable } from "./extras.ts";
 import { agentPatch, existingTests, grade, measureQuality, score, visibleFailure } from "./grade.ts";
-import { unmeasured } from "./quality.ts";
-import { buildImage, Sandbox } from "./sandbox.ts";
+import { changeOf, combine, unmeasured } from "./quality.ts";
+import { buildImage, Sandbox, stopping } from "./sandbox.ts";
 import type { RepoConfig, RunRecord, Setup, SetupsConfig, Task } from "./types.ts";
 
 export type Trial = { task: Task; setup: Setup; repeat: number };
@@ -118,8 +118,15 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
     return { ...record, outcome: "error", reason: `grading broke: ${(e as Error).message.slice(0, 200)}` };
   }
   if (!applied || !check.quality) return result;
-  graded(result);
-  return { ...result, quality: await measureQuality(image, task, repo, check.quality.before, patch, check.quality.real.realLines, `${name}-quality.log`) };
+  const { before, real: { realLines } } = check.quality;
+  // Every check starts as "didn't run", so stopping here leaves that on record.
+  const unfinished = { ...result, quality: combine(qualityInputs(task, repo), before, {}, changeOf(patch, repo), realLines) };
+  graded(unfinished);
+  try {
+    return { ...result, quality: await measureQuality(image, task, repo, before, patch, realLines, `${name}-quality.log`) };
+  } catch {
+    return unfinished;
+  }
 }
 
 // The setup's plugins Claude Code didn't say it loaded. With no init line, there's no
@@ -149,6 +156,7 @@ export async function runAll(
     ran++;
     spent += r.costUsd;
     say(`  ${r.outcome}: ${r.reason} ($${r.costUsd.toFixed(2)}${r.costMeasured ? "" : ", assumed"}, ${(r.durationMs / 60_000).toFixed(1)} min)`);
+    if (stopping()) return { spent, ran, stopped: "you stopped it" };
     const broke = r.outcome === "error";
     errors = broke ? errors + 1 : 0;
     errorsOf.set(t.setup.name, broke ? (errorsOf.get(t.setup.name) ?? 0) + 1 : 0);
