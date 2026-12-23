@@ -62,6 +62,7 @@ test("a failure is visible only if a person without the hidden tests would see i
   assert.equal(seen({ ...all, "tests/a.php::new": false }), false, "only the PR's new test fails");
   assert.equal(seen({ ...all, "tests/added.php::guard": false }), false, "the broken test is in a file the PR added");
   assert.equal(seen({}, { prepared: false, applied: false }), false, "a patch that doesn't apply is our problem, not something a person sees");
+  assert.equal(seen({}), false, "the runner wrote no report, perhaps because of a hidden test");
   assert.equal(seen(all), false, "it passed");
 });
 

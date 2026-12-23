@@ -97,11 +97,14 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    something, with one comparison or many.
    *Decided:* the first setup named is the baseline, and each other one is compared with
    it. "Helps" and "hurts" use McNemar's exact test with Holm's method. "No real
-   difference" means the whole interval is within `marginPoints`, and is held to 5% divided
-   by the number of comparisons with no easing, because easing both kinds of claim could
-   spend the 5% twice. Pairs with fewer than `minTasks` shared tasks aren't tested.
-   *Found:* over 15 mixes of real pass rates and 10 to 600 tasks, 4,000 trials each, a
-   claim was wrong at most 5.8% of the time, and usually under 5%.
+   difference" means the gap is shown to be under `marginPoints` both ways, by an interval
+   and an exact test (the interval alone was wrong 7% of the time near 100%). It's held to
+   5% divided by the number of comparisons with no easing, because easing both kinds of
+   claim could spend the 5% twice. Pairs with fewer than `minTasks` shared tasks aren't
+   tested. Only tries both setups finished count: a task is solved when most tries pass, so
+   unequal tries would hold the two to different standards.
+   *Found:* over 22 mixes of real pass rates and 10 to 600 tasks, 4,000 trials each, a
+   claim was wrong at most 5.2% of the time.
 4. **Quality checks.** Pint, Prettier, ESLint, the type check and PHPStan, counting only
    issues the untouched code didn't have. Also warnings silenced, and the size of the
    change next to the real one. PHPStan applies only to PR 126: the other ready tasks

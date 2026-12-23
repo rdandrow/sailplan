@@ -1,6 +1,6 @@
-import { byTask, shared, summarize, type Cell, type Policy } from "./recommend.ts";
+import { byTask, summarize, toCells, type Policy } from "./recommend.ts";
 import { notLoaded } from "./runner.ts";
-import { holm, pairedDifference, signTest, upperZ } from "./stats.ts";
+import { gapBelow, holm, pairedDifference, signTest, upperZ } from "./stats.ts";
 import type { RunRecord, Setup } from "./types.ts";
 
 // The chance of any wrong claim in one command, however many comparisons it makes.
@@ -17,7 +17,8 @@ export type Comparison = {
   onlySetup: number;
   onlyBaseline: number;
   neither: number;
-  // The setup's pass rate minus the baseline's, and how far off that could be.
+  // The setup's pass rate minus the baseline's, and its 95% range for this pair on its own:
+  // not corrected for other comparisons, so not covered by ALPHA.
   diff: number;
   low: number;
   high: number;
@@ -28,17 +29,26 @@ export type Comparison = {
   cost: { baseline: number; setup: number };
 };
 
+// The runs a comparison of two setups rests on: the tries both of them finished. A setup
+// solves a task when most of its tries pass, so with more tries than the other it would be
+// held to a different standard.
+export function countedRuns(runs: readonly RunRecord[], a: string, b: string): RunRecord[] {
+  const key = (r: RunRecord) => JSON.stringify([r.repo, r.task, r.repeat]);
+  const done = (s: string) => new Set(runs.filter((r) => r.setup === s && r.outcome !== "error").map(key));
+  const [first, second] = [done(a), done(b)];
+  return runs.filter((r) => (r.setup === a || r.setup === b) && r.outcome !== "error" && first.has(key(r)) && second.has(key(r)));
+}
+
 // Does each setup solve more tasks than the baseline?
 //
 // "helps" and "hurts" come from McNemar's exact test, with Holm's correction across the
-// comparisons. "no real difference" means the whole interval is inside the margin. That
-// claim is held to ALPHA / comparisons throughout, without Holm's easing: the two kinds of
-// claim share one error budget, and easing both could spend it twice. compare.test.ts
-// simulates how often a claim is wrong.
-export function compareSetups(cells: readonly Cell[], baseline: string, others: readonly string[], policy: Policy): Comparison[] {
-  const rows = byTask(cells);
+// comparisons. "no real difference" means the gap is shown to be under the margin both
+// ways, by an interval and by an exact test. That claim is held to ALPHA / comparisons
+// throughout, without Holm's easing: the two kinds of claim share one error budget, and
+// easing both could spend it twice. compare.test.ts simulates how often a claim is wrong.
+export function compareSetups(runs: readonly RunRecord[], baseline: string, others: readonly string[], policy: Policy): Comparison[] {
   const pairs = others.map((setup) => {
-    const on = shared(rows, setup, baseline);
+    const on = byTask(toCells(countedRuns(runs, setup, baseline)));
     const results = [...on.values()].map((r) => [r.get(setup)!.passed, r.get(baseline)!.passed] as const);
     const count = (a: boolean, b: boolean) => results.filter(([x, y]) => x === a && y === b).length;
     const cost = (s: string) => summarize([s], on)[0]!.costPerTask;
@@ -51,21 +61,25 @@ export function compareSetups(cells: readonly Cell[], baseline: string, others: 
   // Whether a pair has enough tasks doesn't depend on who solved them, so leaving the
   // others out of the correction can't favor a lucky result.
   const tested = pairs.filter((p) => p.tasks >= policy.minTasks);
-  const steps = new Map(holm(tested.map((p) => p.p), ALPHA).map((h, i) => [tested[i]!.setup, h]));
+  const passes = holm(tested.map((p) => p.p), ALPHA);
+  const uneven = new Set(tested.filter((_, i) => passes[i]).map((p) => p.setup));
   const margin = policy.marginPoints / 100;
+  const level = ALPHA / tested.length;
 
   return pairs.map(({ results, ...pair }) => {
-    const step = steps.get(pair.setup);
-    const { diff, low, high } = pairedDifference(results, upperZ((step?.level ?? ALPHA) / 2));
-    const answer = (verdict: Verdict, range = { low, high }): Comparison => ({ ...pair, verdict, diff, ...range, compared: tested.length });
-    if (!step) return answer("can't tell yet");
-    // The interval has to agree with the test, so a claim is never shown beside a range
-    // that includes no difference at all.
-    if (step.rejected && low > 0) return answer("helps");
-    if (step.rejected && high < 0) return answer("hurts");
-    const near = pairedDifference(results, upperZ(ALPHA / tested.length));
-    if (near.low > -margin && near.high < margin) return answer("no real difference", { low: near.low, high: near.high });
-    return answer("can't tell yet");
+    const { diff, low, high } = pairedDifference(results, upperZ(ALPHA / 2));
+    const verdict = (): Verdict => {
+      if (pair.tasks < policy.minTasks) return "can't tell yet";
+      // The range has to agree with the test, so a claim is never shown beside one that
+      // includes no difference at all.
+      if (uneven.has(pair.setup) && low > 0) return "helps";
+      if (uneven.has(pair.setup) && high < 0) return "hurts";
+      const near = pairedDifference(results, upperZ(level));
+      const { onlySetup: s, onlyBaseline: b, tasks: n } = pair;
+      if (near.low > -margin && near.high < margin && gapBelow(s, b, n, margin) <= level && gapBelow(b, s, n, margin) <= level) return "no real difference";
+      return "can't tell yet";
+    };
+    return { ...pair, verdict: verdict(), diff, low, high, compared: tested.length };
   });
 }
 
@@ -85,17 +99,18 @@ export function differences(a: Setup, b: Setup): string[] {
     .map((k) => `${k}: ${before[k] ?? "none"} → ${after[k] ?? "none"}`);
 }
 
-// Why a setup's runs may say little about its plugins, or null. Give it every run of the
-// setup, the broken ones included: a run whose plugins didn't load is recorded as broken.
-export function loadedNote(s: Setup, runs: readonly RunRecord[]): string | null {
+// Why a comparison may say little about a setup's plugins, or null. runs: every run of the
+// setup, the broken ones included, since a run whose plugins didn't load is recorded as
+// broken. counted: its runs that the comparison rests on.
+export function loadedNote(s: Setup, runs: readonly RunRecord[], counted: readonly RunRecord[]): string | null {
   if (!s.plugins || runs.length === 0) return null;
   const names = s.plugins.names;
   const loaded = runs.filter((r) => notLoaded(s, r).length === 0);
   if (loaded.length === 0) return `${s.name}'s plugins never loaded together in any of its ${runs.length} runs, so nothing here is about them.`;
   // An agent can call a skill as "plugin:skill", or by its short name.
   const own = (r: RunRecord) => (r.skills ?? []).filter((k) => names.some((n) => k.startsWith(`${n}:`)));
-  const used = loaded.some((r) => r.skillsUsed.some((u) => names.some((n) => u.startsWith(`${n}:`)) || own(r).some((k) => k.endsWith(`:${u}`))));
-  if (!used) return `${s.name}'s plugins loaded, but no run used one of their skills. Any difference may come from something else.`;
+  const used = counted.some((r) => r.skillsUsed.some((u) => names.some((n) => u.startsWith(`${n}:`)) || own(r).some((k) => k.endsWith(`:${u}`))));
+  if (counted.length && !used) return `${s.name}'s plugins loaded, but no run compared here used one of their skills. Any difference may come from something else.`;
   const missing = runs.length - loaded.length;
   return missing ? `${s.name}'s plugins didn't all load in ${missing} of its ${runs.length} runs. Those are left out as broken.` : null;
 }

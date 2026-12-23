@@ -19,7 +19,9 @@ published (`CLAUDE.md` rule 4).
    rates and a fixed seed, and count a trial as wrong if any claim in it is false. Cover:
    - every claim at the edge where it becomes false: equal rates, and gaps of exactly the
      margin, both ways
-   - rates near 0% and 100%, where intervals are least accurate
+   - rates of exactly 0% and 100% against the margin, at every count from 25 to 60: normal
+     intervals are too narrow there, so back them with an exact test
+   - setups with different numbers of tries on a task
    - several comparisons at once, with some equal and some at the margin
    - from 10 to several hundred tasks: the worst rate is often in the middle
 
@@ -29,7 +31,8 @@ published (`CLAUDE.md` rule 4).
    anything passes step 4.
 6. **Check formulas against a published value**, not one this code produced.
 7. **Word it so it can't be read as more than it is.** Say how many tasks, the range, and
-   how many comparisons. A range that leaves out 0 beside "can't tell yet" looks like a
+   how many comparisons. A range printed beside a claim is a claim too: say what it
+   covers. A range that leaves out 0 beside "can't tell yet" looks like a
    contradiction, so read the real output with invented results (the profile's **Run →
    Quirks** says how). Label a number no test stands behind, such as a cost gap, as measured
    only.

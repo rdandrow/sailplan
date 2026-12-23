@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { parse } from "yaml";
 import { backtest } from "./backtest.ts";
 import { guessTraits } from "./classify.ts";
-import { compareSetups, differences, loadedNote, type Comparison } from "./compare.ts";
+import { compareSetups, countedRuns, differences, loadedNote, type Comparison } from "./compare.ts";
 import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, saveCheck, saveTask, taskDir, taskHash, UserError } from "./config.ts";
 import { lastFiled, pluginNote, repoFilesProblem, resultState, unavailable } from "./extras.ts";
 import { checkTask } from "./grade.ts";
@@ -145,11 +145,11 @@ const points = (x: number) => { const n = Math.round(x * 100) || 0; return `${n 
 
 function showComparison(c: Comparison, baseline: string): void {
   const n = `${c.tasks} task${c.tasks === 1 ? "" : "s"}`;
-  const range = `between ${points(c.low)} and ${points(c.high)} points`;
+  const range = `between ${points(c.low)} and ${points(c.high)} points (95% range for this pair on its own)`;
   const why: Record<Comparison["verdict"], string> = {
     helps: `It solved more of the ${n} than ${baseline}. The real gap is ${range}.`,
     hurts: `It solved fewer of the ${n} than ${baseline}. The real gap is ${range}.`,
-    "no real difference": `Over ${n}, the real gap is ${range}, inside the ${policy().marginPoints}-point limit.`,
+    "no real difference": `Over ${n}, the real gap is shown to be under ${policy().marginPoints} points either way.`,
     "can't tell yet": c.tasks < policy().minTasks
       ? `Not enough evidence: both tried ${n}, and it takes at least ${policy().minTasks}.`
       // The test is stricter than the range, which can leave out 0 when the test doesn't pass.
@@ -299,8 +299,8 @@ const commands: Record<string, () => Promise<void> | void> = {
       return s;
     });
     const [base, ...others] = chosen as [Setup, ...Setup[]];
-    const { cells, runs, stale, errors, unchecked } = evidence(flags.repo);
-    const results = compareSetups(cells, base.name, others.map((s) => s.name), policy());
+    const { runs, stale, errors, unchecked } = evidence(flags.repo);
+    const results = compareSetups(runs, base.name, others.map((s) => s.name), policy());
     results.forEach((c, i) => {
       if (i) say();
       showComparison(c, base.name);
@@ -308,10 +308,15 @@ const commands: Record<string, () => Promise<void> | void> = {
       say(`  They differ in: ${ways.length ? "" : "nothing but the name"}`.trimEnd());
       for (const w of ways) say(`    ${w}`);
       if (ways.length > 1) say("  More than one thing differs, so this can't say which of them made the difference.");
+      const counted = countedRuns(runs, base.name, c.setup);
+      for (const s of [base, others[i]!]) {
+        const own = (rs: RunRecord[]) => rs.filter((r) => r.setup === s.name);
+        const note = loadedNote(s, own(runs), own(counted));
+        if (note) say(`  WARNING: ${note}`);
+      }
     });
-    for (const s of chosen) { const note = loadedNote(s, runs.filter((r) => r.setup === s.name)); if (note) say(`\nWARNING: ${note}`); }
     const compared = results[0]!.compared;
-    if (compared) say(`\n${compared} comparison${compared === 1 ? "" : "s"} made, so any claim here has at most about a 5% chance of being wrong${compared === 1 ? "" : ", all of them together"}. Comparisons made in other commands aren't counted.`);
+    if (compared) say(`\n${compared} comparison${compared === 1 ? "" : "s"} made, so the chance that ${compared === 1 ? "a" : "any"} "helps", "hurts" or "no real difference" here is wrong is at most about 5%. Comparisons made in other commands aren't counted.`);
     const left = [errors ? `${errors} broken runs` : "", stale ? `${stale} from older versions of a task or setup` : ""].filter(Boolean);
     if (left.length) say(`\nLeft out, for all setups: ${left.join(", ")}.`);
     noteUnchecked(unchecked);

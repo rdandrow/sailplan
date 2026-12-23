@@ -60,7 +60,7 @@ picks up where it left off.
 It uses the closest match that has enough tasks: same type, size and layer, then looser,
 then the whole repo, then other repos. The answer always says which one it used.
 
-`compare A B C` compares B and C with A, on the tasks both tried:
+`compare A B C` compares B and C with A, on the tasks and tries both finished:
 
 | Answer | Meaning |
 |---|---|
@@ -70,7 +70,8 @@ then the whole repo, then other repos. The answer always says which one it used.
 
 At most about 5% of the time is any claim from one `compare` wrong, however many setups it
 names: it corrects for that (Holm's method for helps and hurts, an equal split for no real
-difference). It can't know about comparisons made in other commands.
+difference). It can't know about comparisons made in other
+commands. The range shown beside an answer is for that pair on its own.
 
 `backtest` also estimates **trying a cheap setup first**, for each pair. The realistic
 figure counts only failures a person would see without the hidden tests.
@@ -93,7 +94,10 @@ figure counts only failures a person would see without the hidden tests.
   forgot to say, which would fail every setup alike.
 - "Try cheap first" combines separate runs: the dearer setup is assumed to start again from
   the original code. A failure counts as visible when it broke a test in a file the repo
-  already had, even if the PR added that test to the file, so it's slightly generous.
+  already had, even if the PR added that test to the file. It doesn't when the test runner stopped
+  without a report. So it can be slightly off either way.
+- `recommend` and `backtest` count a task as solved when most tries pass, however many tries
+  each setup had. Give every setup the same `--repeats`; `compare` uses only the tries both finished.
 - The models may have seen public repos like `rd-blog` in training.
 - `type` and `size` from a sentence are guesses from keywords. Flags override them.
 - All seven tasks added so far are bugfixes (going by their branch names), so the pilot

@@ -59,4 +59,6 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   simulate the rate of false claims and the power, and keep that as a seeded test. Lives
   here as `.claude/skills/claim-change/`. Evidence: Sailplan plan step 3. Correcting two
   kinds of claim separately looks right and can double the error rate; the simulation
-  covers mixes where that would show.
+  covers mixes where that would show. The first simulation still missed real rates of 100%
+  against 90%, where a standard interval was wrong 7% of the time; `/code-review` found it,
+  so the procedure lists the extremes to cover.

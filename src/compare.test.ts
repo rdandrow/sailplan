@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareSetups, differences, loadedNote, type Verdict } from "./compare.ts";
+import { compareSetups as compareRuns, countedRuns, differences, loadedNote, type Verdict } from "./compare.ts";
 import { cells, policy, record, setups } from "./fixtures.ts";
 import type { Cell } from "./recommend.ts";
-import { holm, seeded, signTest, upperZ } from "./stats.ts";
-import type { Setup } from "./types.ts";
+import { gapBelow, holm, seeded, signTest, upperZ } from "./stats.ts";
+import type { RunRecord, Setup } from "./types.ts";
+
+const runsOf = (cs: readonly Cell[]): RunRecord[] => cs.map((c) => record({ ...c, outcome: c.passed ? "pass" : "fail" }));
+const compareSetups = (cs: readonly Cell[], ...rest: [string, string[], typeof policy]) => compareRuns(runsOf(cs), ...rest);
 
 const ones = (n: number) => "1".repeat(n);
 const zeros = (n: number) => "0".repeat(n);
@@ -26,8 +29,45 @@ test("the normal cut-offs match published tables", () => {
 test("Holm's method tests the strongest result hardest, and stops at the first that fails", () => {
   // Holm's thresholds for four tests at 5%: 0.0125, 0.0167, 0.025, 0.05.
   const r = holm([0.01, 0.04, 0.03, 0.005], 0.05);
-  assert.deepEqual(r.map((x) => x.rejected), [true, false, false, true]);
-  assert.deepEqual(r.map((x) => x.level), [0.05 / 3, 0.025, 0.025, 0.0125]);
+  assert.deepEqual(r, [true, false, false, true]);
+  assert.deepEqual(holm([0.02, 0.04], 0.05), [true, true], "the second is held to 5%, not 2.5%");
+});
+
+test("the exact margin test matches the binomial where it reduces to one", () => {
+  // Nothing solved by only one setup: if the gap were really 10 points, that has chance 0.9 ** n.
+  assert.ok(Math.abs(gapBelow(0, 0, 25, 0.1) - 0.9 ** 25) < 1e-12);
+  // One task only the first solved: 0.9 ** 45 + 45 * 0.1 * 0.9 ** 44.
+  assert.ok(Math.abs(gapBelow(1, 0, 45, 0.1) - (0.9 ** 45 + 4.5 * 0.9 ** 44)) < 1e-12);
+  assert.ok(gapBelow(20, 20, 400, 0.1) < 0.001 && gapBelow(30, 0, 200, 0.1) > 0.5);
+});
+
+test("the exact margin test matches a brute-force sum when both setups win some tasks", () => {
+  const factorial = (n: number): number => (n < 2 ? 1 : n * factorial(n - 1));
+  for (const [a, b, n, margin] of [[1, 1, 8, 0.1], [2, 1, 12, 0.2], [0, 3, 10, 0.1]] as const) {
+    const chance = (x: number, y: number, q: number) =>
+      (factorial(n) / (factorial(x) * factorial(y) * factorial(n - x - y))) * (q + margin) ** x * q ** y * (1 - 2 * q - margin) ** (n - x - y);
+    // The likeliest rate for b, by trying them all.
+    let q = 0;
+    for (let i = 0; i <= 100_000; i++) { const t = (i / 100_000) * (1 - margin) / 2; if (chance(a, b, t) > chance(a, b, q)) q = t; }
+    let sum = 0;
+    for (let x = 0; x <= n; x++) for (let y = 0; x + y <= n; y++) if (x - y <= a - b) sum += chance(x, y, q);
+    assert.ok(Math.abs(gapBelow(a, b, n, margin) - sum) < 1e-4, `${a} ${b} ${n}: ${gapBelow(a, b, n, margin)} ${sum}`);
+  }
+});
+
+test("perfect scores need enough tasks before they count as no real difference", () => {
+  assert.equal(one(ones(28), ones(28)).verdict, "can't tell yet"); // 0.9 ** 28 = 5.2%
+  assert.equal(one(ones(29), ones(29)).verdict, "no real difference");
+});
+
+test("setups are compared only on the tries both finished", () => {
+  const run = (setup: string, i: number, repeat: number, outcome: RunRecord["outcome"]) => record({ setup, task: `t${i}`, repeat, outcome });
+  // Both solve every first try. Only the kit has a second, and it always fails.
+  const extra = Array.from({ length: 30 }, (_, i) => [run("cheap", i, 1, "pass"), run("kit", i, 1, "pass"), run("kit", i, 2, "fail")]).flat();
+  assert.deepEqual([compareRuns(extra, "cheap", ["kit"], policy)[0]!.both, compareRuns(extra, "cheap", ["kit"], policy)[0]!.onlyBaseline], [30, 0]);
+  // A broken try isn't a finished one.
+  assert.equal(compareRuns([run("cheap", 1, 1, "error"), run("kit", 1, 1, "pass")], "cheap", ["kit"], policy)[0]!.tasks, 0);
+  assert.equal(countedRuns(extra, "cheap", "kit").length, 60);
 });
 
 test("each of the four answers is given when it should be", () => {
@@ -39,7 +79,6 @@ test("each of the four answers is given when it should be", () => {
   assert.ok(Math.abs(hurts.low + helps.high) < 1e-9, "the same data the other way round gives the mirrored answer");
   const same = one(ones(100), ones(100));
   assert.equal(same.verdict, "no real difference");
-  assert.ok(same.low > -0.1 && same.high < 0.1);
   assert.equal(one(ones(20), "0" + ones(19)).verdict, "can't tell yet");
 });
 
@@ -98,8 +137,9 @@ test("simulated: a claim is wrong no more than about 5% of the time, for one com
   const cases: [number, number[]][] = [
     [0.5, [0.5]], [0.8, [0.8]], [0.95, [0.95]], [0.8, [0.7]], [0.8, [0.9]], [0.5, [0.4]],
     [0.7, [0.7, 0.7, 0.7, 0.7, 0.7]], [0.8, [0.7, 0.7, 0.7]], [0.8, [0.8, 0.7]], [0.8, [0.8, 0.8, 0.7, 0.9]], [0.7, [0.7, 0.3, 0.3]],
+    [1, [0.9]], [0.9, [1]], [0, [0.1]], [0.1, [0]], [1, [1, 0.9]],
   ];
-  for (const [base, others] of cases) for (const tasks of [10, 30, 100, 300]) {
+  for (const [base, others] of cases) for (const tasks of [10, 25, 30, 45, 60, 100, 300]) {
     const rate = falseClaims(tasks, base, others, 1000);
     // 5%, plus what chance adds over 1000 trials (about two standard errors).
     assert.ok(rate <= 0.065, `${tasks} tasks, ${base} against ${others.join(", ")}: ${rate}`);
@@ -135,12 +175,16 @@ test("every way two setups differ is listed, and nothing they share", () => {
 test("a kit that never loaded, or that no run used, is pointed out", () => {
   const all = ["kit-dev@1.0.0", "kit-ci@1.0.0"];
   const skills = ["kit-dev:work-step", "built-in"];
+  const note = (s: Setup, runs: RunRecord[], counted = runs.filter((r) => r.outcome !== "error")) => loadedNote(s, runs, counted);
   const used = record({ setup: "kit", plugins: all, skills, skillsUsed: ["kit-dev:work-step"] });
-  assert.equal(loadedNote(kit, [used]), null);
-  assert.equal(loadedNote(setups.setups[0]!, [record()]), null, "a setup with no plugins has nothing to load");
-  assert.equal(loadedNote(kit, []), null, "no runs, so nothing is known");
-  assert.match(loadedNote(kit, [record({ setup: "kit", outcome: "error" })])!, /never loaded .* in any of its 1 run/);
-  assert.match(loadedNote(kit, [used, record({ setup: "kit", outcome: "error", plugins: ["kit-dev@1.0.0"] })])!, /didn't all load in 1 of its 2 runs/);
-  assert.match(loadedNote(kit, [record({ setup: "kit", plugins: all, skills, skillsUsed: ["built-in"] })])!, /no run used/);
-  assert.equal(loadedNote(kit, [record({ setup: "kit", plugins: all, skills, skillsUsed: ["work-step"] })]), null, "a skill called by its short name");
+  const unused = record({ setup: "kit", plugins: all, skills, skillsUsed: ["built-in"] });
+  assert.equal(note(kit, [used]), null);
+  assert.equal(note(setups.setups[0]!, [record()]), null, "a setup with no plugins has nothing to load");
+  assert.equal(note(kit, []), null, "no runs, so nothing is known");
+  assert.match(note(kit, [record({ setup: "kit", outcome: "error" })])!, /never loaded .* in any of its 1 run/);
+  assert.match(note(kit, [used, record({ setup: "kit", outcome: "error", plugins: ["kit-dev@1.0.0"] })])!, /didn't all load in 1 of its 2 runs/);
+  assert.match(note(kit, [unused])!, /no run compared here used/);
+  assert.match(note(kit, [{ ...used, outcome: "error" }, unused])!, /no run compared here used/, "only a broken run used one");
+  assert.match(note(kit, [used, unused], [unused])!, /no run compared here used/, "only a run on another task used one");
+  assert.equal(note(kit, [record({ setup: "kit", plugins: all, skills, skillsUsed: ["work-step"] })]), null, "a skill called by its short name");
 });

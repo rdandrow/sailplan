@@ -73,18 +73,40 @@ export function upperZ(p: number): number {
   return low;
 }
 
+// How likely a gap this small or smaller is (onlyA - onlyB of n paired tasks) if a's real
+// lead were exactly margin. A small answer shows that the lead is under the margin. Added
+// up exactly, with b's share of the split tasks set to its likeliest value at that margin.
+// An interval alone claims this too easily when nearly every task is solved, or none is.
+export function gapBelow(onlyA: number, onlyB: number, n: number, margin: number): number {
+  const b = margin * (2 * n - onlyA + onlyB) - onlyA - onlyB;
+  const onlyBRate = (Math.sqrt(b * b + 8 * n * onlyB * margin * (1 - margin)) - b) / (4 * n);
+  const aRate = Math.min(1, (onlyBRate + margin) / (1 - onlyBRate)); // among tasks b doesn't win
+  let total = 0;
+  binomial(n, onlyBRate, n, (y, py) => binomial(n - y, aRate, onlyA - onlyB + y, (_, px) => { total += py * px; }));
+  return Math.min(1, total);
+}
+
+// Calls back with each count from 0 to the limit, and its chance in n tries.
+function binomial(n: number, p: number, limit: number, each: (k: number, chance: number) => void): void {
+  let choose = 0; // the logarithm of n choose k
+  for (let k = 0; k <= Math.min(n, limit); k++) {
+    const log = choose + (k ? k * Math.log(p) : 0) + (n - k ? (n - k) * Math.log1p(-p) : 0);
+    each(k, Math.exp(log));
+    choose += Math.log((n - k) / (k + 1));
+  }
+}
+
 // Holm's correction for several tests at once: the smallest p-value has to pass
 // alpha / m, the next alpha / (m - 1), and so on, stopping at the first that doesn't.
-// The chance of any false result among them stays at alpha. level: what each was held to.
-export function holm(ps: readonly number[], alpha: number): { rejected: boolean; level: number }[] {
-  const out: { rejected: boolean; level: number }[] = new Array(ps.length);
-  let failedAt: number | null = null;
-  ps.map((p, i) => ({ p, i })).sort((a, b) => a.p - b.p).forEach(({ p, i }, rank) => {
-    const level = failedAt ?? alpha / (ps.length - rank);
-    if (failedAt === null && p > level) failedAt = level;
-    out[i] = { rejected: failedAt === null, level };
-  });
-  return out;
+// The chance of any false result among them stays at alpha. True for each that passes.
+export function holm(ps: readonly number[], alpha: number): boolean[] {
+  const passed = new Array<boolean>(ps.length).fill(false);
+  const order = ps.map((p, i) => ({ p, i })).sort((a, b) => a.p - b.p);
+  for (const [rank, { p, i }] of order.entries()) {
+    if (p > alpha / (ps.length - rank)) break;
+    passed[i] = true;
+  }
+  return passed;
 }
 
 export function mean(values: readonly number[]): number {
