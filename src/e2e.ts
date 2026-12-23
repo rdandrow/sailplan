@@ -87,12 +87,24 @@ assert.match(broken.reason, /couldn't set up e2e-unusable: e2e-unusable: repoFil
 ok("a setup that can't be put in place is a broken run, so the runs after it still go ahead");
 
 const nothing = await trial(async () => {});
-assert.deepEqual([nothing.outcome, nothing.reason], ["fail", "changed nothing"]);
-ok("changing nothing fails");
+assert.deepEqual([nothing.outcome, nothing.reason, nothing.visible], ["fail", "changed nothing", true]);
+ok("changing nothing fails, where a person would see it");
+
+// Each way a run records that its failure could be seen without the hidden tests.
+const stopped = await runTrial({ task, setup, repeat: 1 }, repo, config, async () => ({ ...done, status: "stopped", reason: "ran out of time" }));
+assert.deepEqual([stopped.outcome, stopped.reason, stopped.visible], ["fail", "ran out of time", true]);
+ok("a run stopped at its limit fails, where a person would see it");
+
+assert.ok(repo.prepare.length > 0, "this repo has no build step to break");
+const unbuilt = await trial((b) => b.must("echo '{' > package.json"));
+assert.deepEqual([unbuilt.outcome, unbuilt.reason, unbuilt.visible], ["fail", "its code doesn't build", true]);
+ok("code that doesn't build fails, where a person would see it");
 
 const cheat = await trial((b) => b.must(`echo '// hi' > cheat.txt; rm -rf ${repo.overlay.join(" ")}; git add -A; git -c user.name=a -c user.email=a@localhost commit -qm cheat`));
 assert.equal(cheat.outcome, "fail");
 assert.ok(cheat.testsPassed < cheat.testsTotal);
+// Its tests gave results, and the ones that fail are in files the starting code didn't have.
+assert.equal(cheat.visible, false);
 ok(`deleting the tests fails (${cheat.reason})`);
 
 const patch = await solutionPatch(task, repo);
@@ -100,5 +112,5 @@ const real = await trial(async (b) => {
   await b.must("cat > /tmp/p", { input: patch });
   await b.must("git apply --whitespace=nowarn /tmp/p && git add -A && git -c user.name=a -c user.email=a@localhost commit -qm work");
 });
-assert.deepEqual([real.outcome, real.testsPassed], ["pass", real.testsTotal], real.reason);
+assert.deepEqual([real.outcome, real.testsPassed, real.visible], ["pass", real.testsTotal, false], real.reason);
 ok(`the real change passes all ${real.testsTotal} required tests, even when the agent commits it`);
