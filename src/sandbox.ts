@@ -112,6 +112,19 @@ export async function whole<T>(work: Promise<T>): Promise<T> {
   return result;
 }
 
+// Waits up to a minute for a service. Not once the tool is stopped: the service's container
+// is gone by then, and waiting on would outlast the time the tool is given to finish, which
+// loses a run that was graded and not yet saved.
+export async function waitFor(name: string, ready: () => Promise<boolean>): Promise<void> {
+  for (let i = 0; i < 60; i++) {
+    if (await ready()) return;
+    if (stopped) throw new Error("stopped while it was starting");
+    await new Promise((r) => setTimeout(r, 1000));
+    if (stopped) throw new Error("stopped while it was starting");
+  }
+  throw new Error(`The ${name} service wasn't ready after 60 seconds`);
+}
+
 const open = new Set<Sandbox>();
 export async function closeAll(): Promise<void> {
   await Promise.all([...open].map((s) => s.close()));
@@ -169,12 +182,8 @@ export class Sandbox {
     for (const s of repo.services) await this.#until(s.name, s.ready);
   }
 
-  async #until(name: string, ready: string): Promise<void> {
-    for (let i = 0; i < 60; i++) {
-      if ((await tryRun("docker", ["exec", `${this.#id}-${name}`, "sh", "-c", ready])).code === 0) return;
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-    throw new Error(`The ${name} service wasn't ready after 60 seconds`);
+  #until(name: string, ready: string): Promise<void> {
+    return waitFor(name, async () => (await tryRun("docker", ["exec", `${this.#id}-${name}`, "sh", "-c", ready])).code === 0);
   }
 
   sh(command: string, options?: Options): Promise<Result> {

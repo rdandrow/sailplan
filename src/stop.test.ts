@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { interrupt, tryRun } from "./exec.ts";
 import { repo } from "./fixtures.ts";
-import { onCtrlC, Sandbox, stop, stopping, whole } from "./sandbox.ts";
+import { onCtrlC, Sandbox, stop, stopping, waitFor, whole } from "./sandbox.ts";
 
 test("Ctrl-C doesn't reach the commands it runs, so none is cut short before the tool knows", async () => {
   const group = Number((await tryRun("sh", ["-c", "ps -o pgid= -p $$"])).stdout);
@@ -16,10 +16,15 @@ test("work that was going on when the tool stopped gives no result", async () =>
   assert.equal(await whole(Promise.resolve("done")), "done");
   let finish = (_: string) => {};
   const cut = whole(new Promise<string>((r) => { finish = r; }));
+  // A sandbox waiting for its database, whose container stop() removes: it never gets ready.
+  const began = Date.now();
+  const waiting = waitFor("db", async () => false);
   await stop();
   assert.equal(stopping(), true);
   finish("0 tests passed");
   await assert.rejects(cut, /stopped before it finished/);
+  await assert.rejects(waiting, /stopped while it was starting/);
+  assert.ok(Date.now() - began < 5000, "it doesn't wait out the full minute, while a graded run waits to be saved");
   await assert.rejects(Sandbox.start("none", repo), /stopped before it started/);
 });
 
