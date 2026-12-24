@@ -157,6 +157,10 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   - A claim backed by a simulated error rate: simulate it again on mixes and task counts
     the PR's own grid leaves out, with more trials. PR 4's audit found 6% to 7% against a
     promised 5%, with one equal setup beside others at the margin over 500 to 800 tasks
+  - Stopping: send a real Ctrl-C through `npm run` with a free setup just as each sandbox
+    appears (the agent's, the grader's, the quality checks'), not only part way through its
+    work, and look for any loop or wait that has no stop check. PR 5's audit found a run
+    lost when the grader's sandbox was still waiting for its database
 - **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
   path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
 - **Report:** chat only. Posting it as a PR comment headed "Audit report" needs the
