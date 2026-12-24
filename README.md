@@ -15,7 +15,8 @@ repos, or "not enough evidence" when there aren't enough.
 3. **Run** each agent setup on the code as it was before the PR. A setup is a model and
    effort level, and can add plugins (such as a skills kit, as it was before the PR),
    instructions, settings and the repo's own `.claude` files. Each run records which
-   plugins and skills loaded, and which skills the agent used.
+   plugins and skills loaded, which skills the agent used, and what the repo's own code
+   checks say about the change.
 4. **Recommend** the cheapest setup that is shown to be good enough for that kind of task.
 5. **Compare** setups: does a change to one help, hurt or make no real difference?
 6. **Backtest**: would following the recommendations have beaten always using one setup?
@@ -47,7 +48,9 @@ npm run sailplan -- run --repo rd-blog --task pr-126 --max-usd 30 --yes
 
 `run` spends nothing without both `--max-usd` and `--yes`. It never starts a run that
 could pass the limit, and Claude Code stops each run at `perRunCapUsd`. A stopped run
-picks up where it left off.
+picks up where it left off. Ctrl-C records the current run before it stops: with its cost
+if the agent had finished, and as a broken run at the full `perRunCapUsd`, marked as assumed,
+if it was cut off, since Claude Code reports a cost only when it ends.
 
 ## What the answers mean
 
@@ -76,6 +79,15 @@ comparisons made in other commands. The range shown beside an answer is for that
 `backtest` also estimates **trying a cheap setup first**, for each pair. The realistic
 figure counts only failures a person would see without the hidden tests.
 
+`results` also shows **code quality**: the issues each setup's changes added, by the repo's own
+checks (for `rd-blog`: Pint, Prettier, ESLint, the type check and PHPStan), the warnings they
+silenced, and their size next to the real change's. It's there to read, not to rank: it never
+affects a pick, and isn't tested for chance.
+
+- Only issues the starting code didn't have count, and none in the tests.
+- A check that crashed says "not measured", never zero.
+- The checkers' settings are put back as they were first, so a change can't loosen them.
+
 ## What keeps the results honest
 
 - **No peeking.** The sandbox has no git history, no remote, and can reach only the model
@@ -89,7 +101,12 @@ figure counts only failures a person would see without the hidden tests.
 
 ## Known limits
 
-- Passing the PR's tests isn't the same as good code. Nothing here reads for quality.
+- Passing the PR's tests isn't the same as good code. The quality checks catch what a tool
+  can, and nothing here reads the code.
+- An issue already in a file counts as new if the change renames that file. "Warnings
+  silenced" counts comments that turn a check off, not other ways around one, such as a cast.
+- An agent that removes lines from `.gitignore` can put built files in its change, which then
+  doesn't apply, and the run fails.
 - The instructions decide how fair a task is. A test can demand something the instruction
   forgot to say, which would fail every setup alike.
 - "Try cheap first" combines separate runs: the dearer setup is assumed to start again from
@@ -99,6 +116,8 @@ figure counts only failures a person would see without the hidden tests.
   breaks the tests so badly that they can't load is missed. So it can be off either way.
 - `recommend` and `backtest` count a task as solved when most tries pass, however many tries
   each setup had. Give every setup the same `--repeats`; `compare` evens them out itself.
+- A test that fails now and then can fail a right answer. A check runs the real change twice to
+  find such tests, which misses rare ones: `rd-blog` has one, and the plan says what's next.
 - The models may have seen public repos like `rd-blog` in training.
 - `type` and `size` from a sentence are guesses from keywords. Flags override them.
 - All seven tasks added so far are bugfixes (going by their branch names), so the pilot
@@ -119,7 +138,7 @@ each repo), `data/tasks/` (tasks, instructions and checks), `data/runs.jsonl` (r
 
 `npm run check` (`scripts/check.sh`) runs every check: types, tests, ShellCheck,
 `actionlint`, and scans for machine paths and private names. `npm run e2e` proves the
-sandbox and grading on a real task, free. Licensed Apache-2.0.
+sandbox, grading and quality checks on real tasks, free. Licensed Apache-2.0.
 
 ## Similar tools
 

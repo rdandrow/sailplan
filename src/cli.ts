@@ -5,15 +5,16 @@ import { parse } from "yaml";
 import { backtest } from "./backtest.ts";
 import { guessTraits } from "./classify.ts";
 import { compareSetups, countedRuns, differences, loadedNote, type Comparison } from "./compare.ts";
-import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, saveCheck, saveTask, taskDir, taskHash, UserError } from "./config.ts";
+import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, qualityInputs, saveCheck, saveTask, taskDir, taskHash, UserError } from "./config.ts";
 import { lastFiled, pluginNote, repoFilesProblem, resultState, unavailable } from "./extras.ts";
 import { checkTask } from "./grade.ts";
 import { draftInstruction, mine } from "./mine.ts";
+import { summarizeQuality, unmeasured } from "./quality.ts";
 import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
 import { notReady, pending, requireKey, runAll, worstCase } from "./runner.ts";
-import { buildImage, closeAll } from "./sandbox.ts";
+import { buildImage, closeAll, onCtrlC, stop, stopping } from "./sandbox.ts";
 import { simulate } from "./simulate.ts";
-import { LAYERS, SIZES, TYPES, type RunRecord, type Setup, type Traits } from "./types.ts";
+import { LAYERS, SIZES, TYPES, QUALITY_TOOLS, type CheckResult, type Quality, type RunRecord, type Setup, type Traits } from "./types.ts";
 
 const HELP = `sailplan: which agent setup should do this task?
 
@@ -29,7 +30,7 @@ Build the evidence
 Use it
   recommend "what you want done" [--repo R] [--type T] [--size S] [--layer L] [--json]
   plan FILE.yaml [--repo R]         a pick for each feature of a project
-  results [--repo R]                pass rate and cost of each setup
+  results [--repo R]                pass rate, cost and code quality of each setup
   compare A B [C...] [--repo R]     does B (or C) solve more tasks than A, or is it chance?
   backtest [--repo R]               do the picks beat always using one setup, and would
                                     trying a cheaper one first?
@@ -164,6 +165,43 @@ function showComparison(c: Comparison, baseline: string): void {
   say(`  Cost per task: ${baseline} ${usd(c.cost.baseline)}, ${c.setup} ${usd(c.cost.setup)}${change}. As measured, not tested for chance.`);
 }
 
+const LABELS = { pint: "Pint", prettier: "Prettier", eslint: "ESLint", types: "type check", phpstan: "PHPStan" } as const;
+
+// A task's own quality checks: what the starting code has already, and what the real change adds.
+function showQuality(q: NonNullable<CheckResult["quality"]>): void {
+  for (const tool of QUALITY_TOOLS) {
+    const [b, r] = [q.before[tool], q.real.checks[tool]];
+    if (!b || !r) continue;
+    say(`  ${LABELS[tool]}: ${"why" in b ? `NOT MEASURED on the starting code (${b.why})` : `${b.issues.length} issues before, ${r.added === null ? `NOT MEASURED with the real change (${r.why})` : `${r.added} added by the real change`}`}`);
+  }
+}
+
+// Whether a stored measurement was made the way it would be made now.
+function currentQuality(r: RunRecord): Quality | null {
+  try {
+    return r.quality && r.quality.inputs === qualityInputs(loadTask(r.repo, r.task), loadRepo(r.repo)) ? r.quality : null;
+  } catch (e) { if (!(e instanceof UserError)) throw e; return null; }
+}
+
+function showQualityTable(runs: readonly RunRecord[]): void {
+  const finished = runs.filter((r) => r.outcome !== "error" && r.quality);
+  const measured = finished.flatMap((r) => { const q = currentQuality(r); return q ? [{ setup: r.setup, q }] : []; });
+  if (measured.length) {
+    const rows = [...Map.groupBy(measured, (m) => m.setup)].map(([name, ms]) => ({ name, s: summarizeQuality(ms.map((m) => m.q)) }));
+    const tools = QUALITY_TOOLS.filter((t) => rows.some((r) => r.s.checks[t]));
+    say("\nQuality of the changes, solved or not. Issues the starting code didn't have, in how many runs:\n");
+    table([["setup", "runs", ...tools.map((t) => LABELS[t]), "warnings silenced", "size"], ...rows.map(({ name, s }) => [name, String(s.runs), ...tools.map((t) => {
+      const c = s.checks[t];
+      if (!c) return "doesn't apply";
+      return [c.measured ? `${c.added} in ${c.measured}` : "", c.notMeasured ? `${c.notMeasured} not measured` : ""].filter(Boolean).join(", ");
+    }), String(s.silenced), s.size === null ? "-" : `${s.size.toFixed(1)}x`])]);
+    say("\nSize: the middle run's changed source lines, next to the real change's. None of this is tested for\nchance, and none of it affects a pick. Setups that ran different tasks can't be compared on it.");
+    const changed = rows.reduce((n, r) => n + r.s.settingsChanged, 0);
+    if (changed) say(`${changed} ${changed === 1 ? "run" : "runs"} changed a checker's settings. The original settings were used to measure.`);
+  }
+  if (finished.length > measured.length) say(`\nRuns left out of the quality table, because theirs was measured in an older way: ${finished.length - measured.length}.`);
+}
+
 const commands: Record<string, () => Promise<void> | void> = {
   async mine() {
     const repo = loadRepo(need("repo"));
@@ -200,6 +238,10 @@ const commands: Record<string, () => Promise<void> | void> = {
       saveCheck(task, r);
       if (!r.ok) bad++;
       say(`  ${r.ok ? "OK" : `REJECTED: ${r.reason}`} (${r.failToPass.length} tests prove the change, ${r.passToPass.length} guard what worked, ${r.unstable.length} unstable)`);
+      if (r.quality) {
+        showQuality(r.quality);
+        if (unmeasured(r.quality).length) { bad++; say("  Not ready: a quality check couldn't be measured. Its log is in work/logs/."); }
+      }
     }
     if (bad) process.exitCode = 1;
   },
@@ -277,12 +319,13 @@ const commands: Record<string, () => Promise<void> | void> = {
   },
 
   results() {
-    const { cells, stale, errors, unchecked } = evidence(flags.repo);
+    const { cells, runs, stale, errors, unchecked } = evidence(flags.repo);
     if (cells.length === 0) return say("No results yet. Use run.");
     const rows = [...Map.groupBy(cells, (c) => c.setup)].flatMap(([s, cs]) => summarize([s], new Map(cs.map((c) => [`${c.repo}/${c.task}`, new Map([[s, c]])]))));
     table([["setup", "solved", "cost per task", "cost per solved task"], ...rows.map((s) => [s.setup, `${s.passed}/${s.tasks}`, usd(s.costPerTask), usd(s.costPerSolved)])]);
     if (new Set(rows.map((r) => r.tasks)).size > 1) say("\nThe setups haven't all tried the same tasks, so don't compare these rows directly.");
     if (errors || stale) say(`\nLeft out: ${errors} broken runs, ${stale} from older versions of a task or setup.`);
+    showQualityTable(runs);
     noteUnchecked(unchecked);
   },
 
@@ -355,7 +398,17 @@ const commands: Record<string, () => Promise<void> | void> = {
   },
 };
 
-process.once("SIGINT", () => { console.error("\nStopping and removing containers..."); void closeAll().finally(() => process.exit(130)); });
+// The command is left to finish, so a run that was paid for is still recorded and nothing is
+// left in Docker. With its containers gone it can't take long, but it isn't waited for forever.
+const ctrlC = onCtrlC();
+process.on("SIGINT", () => {
+  const act = ctrlC(Date.now());
+  if (act === "exit") process.exit(130);
+  if (act === "ignore") return;
+  console.error("\nStopping and removing containers... (Ctrl-C again to quit without waiting)");
+  setTimeout(() => process.exit(130), 60_000).unref();
+  void stop();
+});
 
 const command = positionals[0];
 if (flags.help || !command) say(HELP);
@@ -365,7 +418,8 @@ else {
     await commands[command]!();
   } catch (e) {
     if (!(e instanceof UserError)) await closeAll();
-    console.error(e instanceof UserError ? e.message : e);
+    if (!stopping()) console.error(e instanceof UserError ? e.message : e);
     process.exitCode = 1;
   }
+  if (stopping()) { await stop(); process.exit(130); }
 }

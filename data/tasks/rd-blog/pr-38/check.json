@@ -21,5 +21,46 @@
     "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it replaces a pending secret that cannot be decrypted instead of erroring",
     "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it replaces a pending secret that has no recovery codes instead of erroring"
   ],
-  "unstable": []
+  "unstable": [],
+  "quality": {
+    "before": {
+      "pint": {
+        "issues": []
+      },
+      "prettier": {
+        "issues": []
+      },
+      "eslint": {
+        "issues": []
+      },
+      "types": {
+        "issues": []
+      }
+    },
+    "real": {
+      "inputs": "de13c9ed6069",
+      "checks": {
+        "pint": {
+          "added": 0,
+          "why": ""
+        },
+        "prettier": {
+          "added": 0,
+          "why": ""
+        },
+        "eslint": {
+          "added": 0,
+          "why": ""
+        },
+        "types": {
+          "added": 0,
+          "why": ""
+        }
+      },
+      "lines": 171,
+      "silenced": 0,
+      "settings": [],
+      "realLines": 171
+    }
+  }
 }

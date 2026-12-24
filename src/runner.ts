@@ -1,10 +1,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_HOST, API_KEY, attempt, NOTHING_LOADED, promptFor, type Attempt } from "./agents.ts";
-import { appendRun, at, checkInputs, instruction, loadCheck, taskHash, UserError } from "./config.ts";
+import { appendRun, at, checkInputs, instruction, loadCheck, qualityInputs, taskHash, UserError } from "./config.ts";
 import { installExtras, resolveExtras, runSetupHash, unavailable } from "./extras.ts";
-import { agentPatch, existingTests, grade, score, visibleFailure } from "./grade.ts";
-import { buildImage, Sandbox } from "./sandbox.ts";
+import { agentPatch, existingTests, grade, measureQuality, score, visibleFailure } from "./grade.ts";
+import { changeOf, combine, unmeasured } from "./quality.ts";
+import { buildImage, Sandbox, stopping } from "./sandbox.ts";
 import type { RepoConfig, RunRecord, Setup, SetupsConfig, Task } from "./types.ts";
 
 export type Trial = { task: Task; setup: Setup; repeat: number };
@@ -15,6 +16,10 @@ export function notReady(task: Task, repo: RepoConfig): string | null {
   if (!check) return "hasn't been checked";
   if (check.inputs !== checkInputs(task, repo)) return "has changed since it was checked";
   if (!check.ok) return `failed its check: ${check.reason}`;
+  // Runs cost money, so none starts until its quality can be measured too.
+  if (check.quality?.real.inputs !== qualityInputs(task, repo)) return "needs its quality measured again (run check)";
+  const missing = unmeasured(check.quality);
+  if (missing.length) return `has quality checks that couldn't be measured: ${missing.join(", ")} (run check)`;
   return task.instruction === "ready" ? null : "still has a draft instruction";
 }
 
@@ -40,7 +45,9 @@ const redact = (text: string) => {
   return key ? text.replaceAll(key, "[redacted]") : text;
 };
 
-export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, execute: typeof attempt = attempt): Promise<RunRecord> {
+// graded: called with the result before its quality is measured, which takes minutes. Saving
+// it there means that stopping then doesn't lose a run that was paid for.
+export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, execute: typeof attempt = attempt, graded: (r: RunRecord) => void = () => {}): Promise<RunRecord> {
   const { task, setup, repeat } = t;
   const check = loadCheck(task)!;
   const started = new Date();
@@ -65,6 +72,8 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
     if (extras instanceof Error) {
       // A broken run, recorded like any other, so the runs after it still go ahead.
       a = { status: "error", reason: `couldn't set up ${setup.name}: ${extras.message.slice(0, 200)}`, costUsd: 0, costMeasured: true, turns: null, transcript: "", ...NOTHING_LOADED, skillsUsed: [] };
+    } else if (stopping()) {
+      a = { status: "error", reason: "stopped before the agent started", costUsd: 0, costMeasured: true, turns: null, transcript: "", ...NOTHING_LOADED, skillsUsed: [] };
     } else {
       pluginCommit = extras.pluginCommit;
       const begin = Date.now();
@@ -95,17 +104,30 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
     outcome: a.status === "error" ? "error" : "fail", reason: a.reason, visible: a.status === "stopped",
     costUsd: a.costUsd, costMeasured: a.costMeasured, durationMs, turns: a.turns,
     testsPassed: 0, testsTotal: check.failToPass.length + check.passToPass.length,
-    pluginCommit, plugins: a.plugins, skills: a.skills, skillsUsed: a.skillsUsed,
+    quality: null, pluginCommit, plugins: a.plugins, skills: a.skills, skillsUsed: a.skillsUsed,
   };
   if (a.status !== "finished") return record;
   if (patch.length === 0) return { ...record, reason: "changed nothing", visible: true };
+  let result: RunRecord;
+  let applied: boolean;
   try {
     const existing = await existingTests(task, repo);
-    const graded = await grade(image, task, repo, patch, `${name}.log`);
-    const s = score(check, graded);
-    return { ...record, outcome: s.passed === s.total ? "pass" : "fail", reason: s.reason, visible: visibleFailure(graded, s, existing), testsPassed: s.passed };
+    const g = await grade(image, task, repo, patch, `${name}.log`);
+    const s = score(check, g);
+    result = { ...record, outcome: s.passed === s.total ? "pass" : "fail", reason: s.reason, visible: visibleFailure(g, s, existing), testsPassed: s.passed };
+    applied = g.applied;
   } catch (e) {
     return { ...record, outcome: "error", reason: `grading broke: ${(e as Error).message.slice(0, 200)}` };
+  }
+  if (!applied || !check.quality) return result;
+  const { before, real: { realLines } } = check.quality;
+  // Every check starts as "didn't run", so stopping here leaves that on record.
+  const unfinished = { ...result, quality: combine(qualityInputs(task, repo), before, {}, changeOf(patch, repo), realLines) };
+  graded(unfinished);
+  try {
+    return { ...result, quality: await measureQuality(image, task, repo, before, patch, realLines, `${name}-quality.log`) };
+  } catch {
+    return unfinished;
   }
 }
 
@@ -130,11 +152,13 @@ export async function runAll(
     const next = t.setup.agent === "claude-code" ? c.perRunCapUsd : 0;
     if (spent + next > maxUsd) return { spent, ran, stopped: `the next run could pass the $${maxUsd} limit` };
     say(`${t.task.id} with ${t.setup.name}, try ${t.repeat}...`);
-    const r = await one(t, repo, c);
+    // Saved again once its quality is measured: loadRuns keeps the last.
+    const r = await one(t, repo, c, undefined, save);
     save(r);
     ran++;
     spent += r.costUsd;
     say(`  ${r.outcome}: ${r.reason} ($${r.costUsd.toFixed(2)}${r.costMeasured ? "" : ", assumed"}, ${(r.durationMs / 60_000).toFixed(1)} min)`);
+    if (stopping()) return { spent, ran, stopped: "you stopped it" };
     const broke = r.outcome === "error";
     errors = broke ? errors + 1 : 0;
     errorsOf.set(t.setup.name, broke ? (errorsOf.get(t.setup.name) ?? 0) + 1 : 0);

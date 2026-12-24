@@ -17,7 +17,7 @@ const { record, repo: baseRepo, setups, task } = await import("./fixtures.ts");
 const config = await import("./config.ts");
 const { mine } = await import("./mine.ts");
 const { exportCommit, overlayTar } = await import("./sandbox.ts");
-const { existingTests } = await import("./grade.ts");
+const { existingTests, solutionPatch } = await import("./grade.ts");
 const { notReady, pending, runAll, worstCase } = await import("./runner.ts");
 
 const repo = { ...baseRepo, path: join(root, "app") };
@@ -25,13 +25,25 @@ put("config/repos/app.Dockerfile", "FROM scratch\n");
 config.saveTask(task, "Do it\n");
 const agents = setups.setups.slice(0, 2);
 
+const quality = (inputs: string) => ({ inputs, checks: {}, silenced: 0, settings: [], lines: 1, realLines: 1 });
+
 test("a task runs only once it is checked, unchanged since, and reviewed", () => {
   assert.match(notReady(task, repo)!, /hasn't been checked/);
-  const good = { inputs: config.checkInputs(task, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [] };
+  const good = { inputs: config.checkInputs(task, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [], quality: { before: {}, real: quality(config.qualityInputs(task, repo)) } };
   config.saveCheck(task, good);
   assert.equal(notReady(task, repo), null);
   assert.match(notReady({ ...task, instruction: "draft" }, repo)!, /draft/);
   assert.match(notReady(task, { ...repo, prepare: ["make"] })!, /changed since/);
+  const { quality: _, ...old } = good;
+  config.saveCheck(task, old);
+  assert.match(notReady(task, repo)!, /quality measured again/, "checked before quality was measured");
+  config.saveCheck(task, good);
+  config.saveCheck(task, { ...good, quality: { ...good.quality, before: { phpstan: { why: "timed out" } } } });
+  assert.match(notReady(task, repo)!, /couldn't be measured: phpstan/);
+  config.saveCheck(task, good);
+  const other = { ...repo, quality: { settings: ["pint.json"], checks: [] } };
+  assert.match(notReady(task, other)!, /quality measured again/);
+  assert.equal(config.taskHash(task, other), config.taskHash(task, repo), "changing a quality check doesn't set paid results aside");
   config.saveCheck(task, { ...good, ok: false, reason: "no" });
   assert.match(notReady(task, repo)!, /failed its check/);
   config.saveCheck(task, good);
@@ -60,6 +72,37 @@ test("spending never passes the limit, even if every run costs its cap", async (
   assert.deepEqual([r.ran, r.spent, r.saved], [2, 10, 2]);
   assert.match(r.stopped!, /\$12 limit/);
   assert.equal((await runWith([{ costUsd: 5 }], 4)).ran, 0);
+});
+
+test("a graded run is saved before its quality is measured, and then counts once", async () => {
+  const graded = record({ costUsd: 5 });
+  const lines: RunRecord[] = [];
+  const stop = runAll(trials.slice(0, 1), repo, setups, 5, () => {}, async (_t, _r, _c, _e, save) => { save!(graded); throw new Error("stopped"); }, (r) => lines.push(r));
+  await assert.rejects(stop, /stopped/);
+  assert.deepEqual(lines, [graded], "stopping while it's measured loses nothing");
+
+  config.appendRun(graded);
+  config.appendRun(record({ costUsd: 5, task: "pr-2" }));
+  config.appendRun({ ...graded, quality: quality("h") });
+  const runs = config.loadRuns();
+  assert.deepEqual(runs.map((r) => [r.task, r.quality?.inputs]), [["pr-1", "h"], ["pr-2", undefined]]);
+  rmSync(join(root, "data/runs.jsonl"));
+});
+
+test("a patch is written the same way whatever the owner's git settings", async () => {
+  const dir = join(root, "diffs");
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@localhost", ...args]).toString().trim();
+  put("diffs/a.txt", Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n"));
+  // Moved lines that the patience algorithm matches differently.
+  put("diffs/c.txt", "x\nx\nonly\n");
+  git("init", "-q"); git("add", "-A"); git("commit", "-qm", "one");
+  const base = git("rev-parse", "HEAD");
+  git("mv", "a.txt", "b.txt"); put("diffs/b.txt", readFileSync(join(dir, "b.txt"), "utf8").replace("line 9", "line nine")); put("diffs/c.txt", "only\nx\nx\n"); git("commit", "-qam", "two");
+  const patch = () => solutionPatch({ ...task, base, solution: "HEAD" }, { ...repo, path: dir });
+  const plain = (await patch()).toString();
+  assert.match(plain, /^diff --git a\/a\.txt b\/b\.txt\nsimilarity/);
+  for (const [k, v] of [["noprefix", "true"], ["renames", "false"], ["context", "9"], ["algorithm", "patience"]] as const) git("config", `diff.${k}`, v);
+  assert.equal((await patch()).toString(), plain);
 });
 
 test("three broken runs in a row stop everything", async () => {
@@ -138,6 +181,23 @@ test("bad config is refused with the file and the problem", () => {
   write("  - { name: b, agent: claude-code, enabled: true }\n");
   assert.throws(() => config.loadSetups(), /b: needs agent/);
   assert.throws(() => config.loadRepo("../x"), /isn't a valid repo name/);
+
+  const repoFile = (extra: string) => put("config/repos/app.yaml", `name: app\npath: app\nbranch: main\ndockerfile: app.Dockerfile\n${["overlay", "strip", "lockfiles", "sourceMatch", "backendMatch", "frontendMatch", "services", "prepare", "tests"].map((k) => `${k}: []`).join("\n")}\n${extra}`);
+  repoFile("");
+  assert.deepEqual(config.loadRepo("app").quality, { settings: [], checks: [] });
+  const checks = (...c: string[]) => repoFile(`quality: { settings: [pint.json], checks: [${c.join(", ")}] }\n`);
+  checks("{ tool: pint, needs: a, command: x }");
+  assert.equal(config.loadRepo("app").quality.checks.length, 1);
+  checks("{ tool: rubocop, needs: a, command: x }");
+  assert.throws(() => config.loadRepo("app"), /tool must be one of pint/);
+  checks("{ tool: pint, needs: ../a, command: x }");
+  assert.throws(() => config.loadRepo("app"), /pint needs a command, and a plain path/);
+  checks("{ tool: pint, needs: a }");
+  assert.throws(() => config.loadRepo("app"), /pint needs a command/);
+  checks("{ tool: pint, needs: a, command: x }", "{ tool: pint, needs: a, command: y }");
+  assert.throws(() => config.loadRepo("app"), /lists a tool twice/);
+  repoFile("quality: { settings: [../x], checks: [] }\n");
+  assert.throws(() => config.loadRepo("app"), /quality.settings must list plain paths/);
 });
 
 test("the proxy refuses any host that isn't on its list", async () => {

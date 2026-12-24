@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parse, stringify } from "yaml";
-import { LAYERS, SIZES, TYPES, type CheckResult, type RepoConfig, type RunRecord, type Setup, type SetupsConfig, type Task } from "./types.ts";
+import { LAYERS, QUALITY_TOOLS, SIZES, TYPES, type CheckResult, type RepoConfig, type RunRecord, type Setup, type SetupsConfig, type Task } from "./types.ts";
 
 // SAILPLAN_ROOT lets tests point at a throwaway project.
 export const ROOT = process.env["SAILPLAN_ROOT"] ?? resolve(import.meta.dirname, "..");
@@ -87,7 +87,15 @@ export function loadRepo(name: string): RepoConfig {
     need(Array.isArray(c[key]), path, `${key} must be a list`);
   }
   for (const p of [...c.overlay, ...c.strip]) need(plainPath(p), path, `"${p}" must be a plain path inside the repo`);
-  return { ...c, env: c.env ?? {}, path: resolve(ROOT, c.path) };
+  const q = c.quality ?? { settings: [], checks: [] };
+  need(Array.isArray(q.settings) && q.settings.every(plainPath), path, "quality.settings must list plain paths inside the repo");
+  need(Array.isArray(q.checks), path, "quality.checks must be a list");
+  for (const k of q.checks) {
+    need(QUALITY_TOOLS.includes(k?.tool), path, `quality.checks: tool must be one of ${QUALITY_TOOLS.join(", ")}`);
+    need(plainPath(k.needs) && typeof k.command === "string" && k.command !== "", path, `quality.checks: ${k.tool} needs a command, and a plain path in needs`);
+  }
+  need(new Set(q.checks.map((k) => k.tool)).size === q.checks.length, path, "quality.checks lists a tool twice");
+  return { ...c, quality: q, env: c.env ?? {}, path: resolve(ROOT, c.path) };
 }
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 12);
@@ -107,6 +115,13 @@ const PIPELINE = 2;
 // Everything a check depends on. If any of it changes, the check has to run again.
 export const checkInputs = (t: Task, r: RepoConfig) =>
   hash([PIPELINE, t.base, t.solution, t.testFiles, r.overlay, r.strip, r.env, r.services, r.prepare, r.tests, readFileSync(at("config", "repos", r.dockerfile), "utf8")]);
+
+// Raise this when quality is measured or counted differently.
+const QUALITY = 1;
+
+// Everything a quality measurement depends on. Kept apart from checkInputs: these checks
+// never change a grade, so changing one must not set aside results that were paid for.
+export const qualityInputs = (t: Task, r: RepoConfig) => hash([QUALITY, checkInputs(t, r), r.sourceMatch, r.quality]);
 
 export const taskHash = (t: Task, r: RepoConfig) => hash([checkInputs(t, r), instruction(t)]);
 
@@ -152,13 +167,17 @@ const runsPath = () => at("data", "runs.jsonl");
 
 export function loadRuns(): RunRecord[] {
   if (!existsSync(runsPath())) return [];
-  return readFileSync(runsPath(), "utf8").split("\n").filter(Boolean).map((line, i) => {
+  // A run is written once it's graded and again with its quality, so the last line for it counts.
+  const runs = new Map<string, RunRecord>();
+  for (const [i, line] of readFileSync(runsPath(), "utf8").split("\n").filter(Boolean).entries()) {
     try {
-      return JSON.parse(line) as RunRecord;
+      const r = JSON.parse(line) as RunRecord;
+      runs.set([r.at, r.repo, r.task, r.setup, r.repeat].join("|"), r);
     } catch {
       throw new UserError(`${runsPath()}:${i + 1} isn't valid JSON`);
     }
-  });
+  }
+  return [...runs.values()];
 }
 
 export function appendRun(r: RunRecord): void {

@@ -1,6 +1,6 @@
 ---
 name: pipeline-change
-description: Change how Sailplan builds a task's sandbox or grades an agent's work (src/sandbox.ts, src/grade.ts, src/junit.ts, src/extras.ts, the prompt in src/agents.ts, a repo's Dockerfile or its config in config/repos/). Use before editing any of them, so the grader stays hidden from agents and no check or result from the old pipeline is mixed with the new.
+description: Change how Sailplan builds a task's sandbox, grades an agent's work or measures its quality (src/sandbox.ts, src/grade.ts, src/quality.ts, src/junit.ts, src/extras.ts, the prompt in src/agents.ts, a repo's Dockerfile or its config in config/repos/). Use before editing any of them, so the grader stays hidden from agents and no check or result from the old pipeline is mixed with the new.
 ---
 
 Results only compare when every run was built and graded the same way, and only mean
@@ -26,5 +26,18 @@ something while an agent can't see or change what grades it (`CLAUDE.md` rule 3)
    `npm run -s sailplan -- check --repo rd-blog` (free, but slow: several minutes a task,
    longer the first time). Every task that passed before must pass again; if one
    doesn't, find out why before going on. Commit the new `check.json` files.
-6. **Keep the docs in step.** The README's **What keeps the results honest** and
+6. **A quality check** (`quality` in `config/repos/`, `src/quality.ts`, `measureTree` in
+   `src/grade.ts`) never changes a grade, so it needs no new `PIPELINE`. `qualityInputs`
+   covers the repo's config; raise `QUALITY` in `src/config.ts` when the code measures or
+   counts differently. Tasks then ask for a re-check, and results that were paid for stay.
+   - Run the real tool first on clean code, a mistake, a file it can't parse, and settings
+     it can't read or that are missing. Copy those outputs into `src/quality.test.ts`.
+     A crash can look clean: Pint prints an empty file list for PHP it can't parse, and
+     one syntax error makes `tsc` list no type errors at all. If the output can't show
+     that it checked, plant a known mistake, as the type check's command does.
+   - Accept only output the reader fully understands, with the exit code that goes with
+     it. Everything else is "not measured", with the reason.
+   - Name the tool's settings file in `settings` and in the command, and add a loosened
+     version to `src/e2e-quality.ts`, which must still find the mistake.
+7. **Keep the docs in step.** The README's **What keeps the results honest** and
    **Known limits**, and the plan step the change belongs to.

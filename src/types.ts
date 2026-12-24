@@ -55,6 +55,12 @@ export type SetupsConfig = {
 export type Service = { name: string; image: string; env: Record<string, string>; ready: string };
 export type TestCommand = { match: string; command: string };
 
+// The tools whose output quality.ts can read. "types" is the TypeScript type check.
+export const QUALITY_TOOLS = ["pint", "prettier", "eslint", "types", "phpstan"] as const;
+export type QualityTool = (typeof QUALITY_TOOLS)[number];
+// needs: a path in the starting code's sandbox. Without it, the check doesn't apply.
+export type QualityCheck = { tool: QualityTool; needs: string; command: string };
+
 export type RepoConfig = {
   name: string;
   path: string;
@@ -73,6 +79,30 @@ export type RepoConfig = {
   services: Service[];
   prepare: string[];
   tests: TestCommand[];
+  // Checks shown beside the pass rate. They never change a grade or a pick.
+  // settings: files put back as they were in the starting code before the checks run, so
+  // a change can't loosen its own checks.
+  quality: { settings: string[]; checks: QualityCheck[] };
+};
+
+export type Issue = { file: string; what: string };
+// What a check found, or why it wasn't measured. Never zero issues when it crashed.
+export type Measured = { issues: Issue[] } | { why: string };
+export type Measurements = Partial<Record<QualityTool, Measured>>;
+
+export type Quality = {
+  // qualityInputs in config.ts: how it was measured.
+  inputs: string;
+  // Only the checks that apply to the task. added: issues the starting code didn't have, or
+  // null when that wasn't measured.
+  checks: Partial<Record<QualityTool, { added: number | null; why: string }>>;
+  // Comments added that turn a warning off.
+  silenced: number;
+  // Checkers' settings files it changed.
+  settings: string[];
+  // Source lines added and removed, and the same for the real change.
+  lines: number;
+  realLines: number;
 };
 
 export type CheckResult = {
@@ -86,6 +116,9 @@ export type CheckResult = {
   passToPass: string[];
   // Passed in one run of the real change and not the other. Not used for grading.
   unstable: string[];
+  // Missing in checks made before quality was measured, and when the check failed.
+  // before: the starting code's own issues. real: what the real change added.
+  quality?: { before: Measurements; real: Quality };
 };
 
 export type Task = Traits & {
@@ -122,6 +155,8 @@ export type RunRecord = Traits & {
   turns: number | null;
   testsPassed: number;
   testsTotal: number;
+  // Null when there was no change to measure.
+  quality: Quality | null;
   // The plugin repo's commit the run used, or null for a setup with no plugins.
   pluginCommit: string | null;
   // What Claude Code said it loaded (name@version), and every skill it listed. Null when

@@ -15,8 +15,11 @@ PR's own hidden tests, and backtests its picks. See `README.md` for how it works
   `src/grade.ts` the grader; `src/agents.ts` the agent adapters; `src/extras.ts` what a
   setup adds (plugins as of each task, instructions, settings, the repo's `.claude` files),
   installed under `/opt/sailplan` or kept out of the agent's change.
-- `src/e2e.ts` (`npm run e2e`): proves the sandbox and grading on a real task, with no
-  model called; Claude Code loads the kit with a key the API refuses. Needs Docker, and
+- `src/quality.ts` reads the output of a repo's quality checks and counts what a change
+  added. `config/repos/` lists the checks, and `src/grade.ts` runs them, in a sandbox of
+  their own.
+- `src/e2e.ts` and `src/e2e-quality.ts` (`npm run e2e` runs both): prove the sandbox,
+  grading and quality checks on real tasks, with no model called; Claude Code loads the kit with a key the API refuses. Needs Docker, and
   clones of the target repo and of agent-skills-kit beside this one, so it runs locally,
   never in CI.
 - `config/setups.yaml`: the setups and spending limits. `config/repos/`: one YAML file
@@ -39,7 +42,8 @@ PR's own hidden tests, and backtests its picks. See `README.md` for how it works
   kit's skills; `.claude/kit-candidates.md` lessons from here that could improve the kit.
 - `.claude/skills/`: procedures only this repo needs. `setup-change` covers adding or
   changing a setup in `config/setups.yaml`, `task-add` turning a PR into a task with a
-  fair instruction, `pipeline-change` a change to how tasks are built or graded, and
+  fair instruction, `pipeline-change` a change to how tasks are built, graded or
+  measured for quality, and
   `claim-change` any code that says one setup is better, worse or the same.
 - Keep dependencies few. Each new one needs a reason in its PR.
 - Licensed Apache-2.0 (`LICENSE`, `NOTICE`).

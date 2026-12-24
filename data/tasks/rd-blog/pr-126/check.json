@@ -97,5 +97,53 @@
     "tests/Unit/Services/DashboardMetricsServiceTest.php::`DashboardMetricsService` → totals for comments and likes exclude unpublished and future-published posts",
     "tests/Unit/Services/DashboardMetricsServiceTest.php::`DashboardMetricsService` → views 30 day trend is ordered, fixed-length, and excludes unpublished or future posts"
   ],
-  "unstable": []
+  "unstable": [],
+  "quality": {
+    "before": {
+      "pint": {
+        "issues": []
+      },
+      "prettier": {
+        "issues": []
+      },
+      "eslint": {
+        "issues": []
+      },
+      "types": {
+        "issues": []
+      },
+      "phpstan": {
+        "issues": []
+      }
+    },
+    "real": {
+      "inputs": "bd68a85fa6a5",
+      "checks": {
+        "pint": {
+          "added": 0,
+          "why": ""
+        },
+        "prettier": {
+          "added": 0,
+          "why": ""
+        },
+        "eslint": {
+          "added": 0,
+          "why": ""
+        },
+        "types": {
+          "added": 0,
+          "why": ""
+        },
+        "phpstan": {
+          "added": 0,
+          "why": ""
+        }
+      },
+      "lines": 104,
+      "silenced": 0,
+      "settings": [],
+      "realLines": 104
+    }
+  }
 }

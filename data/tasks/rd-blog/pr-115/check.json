@@ -232,5 +232,46 @@
     "tests/frontend/pages/AuthorProfile.test.ts::AuthorProfile Page > styling and layout > should have gradient avatar background",
     "tests/frontend/pages/AuthorProfile.test.ts::AuthorProfile Page > styling and layout > should use line-clamp for excerpt truncation"
   ],
-  "unstable": []
+  "unstable": [],
+  "quality": {
+    "before": {
+      "pint": {
+        "issues": []
+      },
+      "prettier": {
+        "issues": []
+      },
+      "eslint": {
+        "issues": []
+      },
+      "types": {
+        "issues": []
+      }
+    },
+    "real": {
+      "inputs": "166388506d06",
+      "checks": {
+        "pint": {
+          "added": 0,
+          "why": ""
+        },
+        "prettier": {
+          "added": 0,
+          "why": ""
+        },
+        "eslint": {
+          "added": 0,
+          "why": ""
+        },
+        "types": {
+          "added": 0,
+          "why": ""
+        }
+      },
+      "lines": 385,
+      "silenced": 0,
+      "settings": [],
+      "realLines": 385
+    }
+  }
 }

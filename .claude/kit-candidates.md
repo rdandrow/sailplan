@@ -68,3 +68,19 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   and mixes of the cases each tested alone. Evidence: Sailplan PR 4 claimed at most 5.2%
   over 330 combinations; one equal setup beside one at the margin, at 500 to 800 tasks,
   gave 6% to 7%, after three review rounds. Fits KC-5's procedure too.
+- KC-7 [open] 2026-12-23 (kit-ci:quality-gates): Add a section on reading a checker's output
+  from a script (counting new issues, a baseline diff). A crash can look like a clean
+  result, so run the real tool on a file it can't parse and on settings it can't read, and
+  accept only output that is fully understood, with the exit code that goes with it.
+  Evidence: Sailplan plan step 4. Pint's JSON lists no files when PHP doesn't parse, and
+  says so only on stderr; PHPStan's JSON is a short list with "Result is incomplete" on
+  stderr; `tsc` with no config prints its help and exits 1, and with one syntax error lists
+  no type errors (`/code-review` found that one). Planting one known mistake and requiring
+  the checker to report it settles whether it really checked; reading error numbers didn't. Also restore the checker's
+  settings from the base before measuring a change, or the change can loosen them.
+- KC-8 [open] 2026-12-23 (kit-dev:run-locally): Test how a command-line tool stops, with real
+  signals sent to its whole process group, at each stage of its work. Two traps: `npm run`
+  passes Ctrl-C on, so the tool gets it twice about a millisecond apart, and child commands get
+  it too, so work cut short can be read as a finished result. Evidence: Sailplan plan step 4.
+  A second-signal "quit now" handler passed its tests and would have quit on every first
+  Ctrl-C under npm, before recording what a paid run cost. `/code-review` found it.

@@ -1,20 +1,24 @@
-import { checkInputs } from "./config.ts";
+import { checkInputs, qualityInputs } from "./config.ts";
 import { matchesAny } from "./classify.ts";
 import { run } from "./exec.ts";
 import { parseJunit } from "./junit.ts";
-import { overlayTar, Sandbox, writeLog } from "./sandbox.ts";
-import type { CheckResult, RepoConfig, Task } from "./types.ts";
+import { changeOf, combine, outsideTests, read } from "./quality.ts";
+import { overlayTar, Sandbox, stopping, whole, writeLog } from "./sandbox.ts";
+import type { CheckResult, Measurements, Quality, QualityCheck, RepoConfig, Task } from "./types.ts";
 
 export type Graded = { prepared: boolean; applied: boolean; results: Map<string, boolean>; log: string };
 
 const TEST_TIMEOUT = 15 * 60_000;
+const QUALITY_TIMEOUT = 5 * 60_000;
 const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 const excluded = (repo: RepoConfig) => [...repo.overlay, ...repo.strip].flatMap((p) => [`:(exclude)${p}`]);
 
 // Runs the PR's own tests on the starting code plus a patch. Always in a new sandbox,
 // and with the tests put in afterwards, so nothing an agent did to its own copy of the
 // tests or dependencies can affect its grade.
-export async function grade(image: string, task: Task, repo: RepoConfig, patch: Buffer | null, logName: string): Promise<Graded> {
+export const grade = (...args: Parameters<typeof gradeTree>): Promise<Graded> => whole(gradeTree(...args));
+
+async function gradeTree(image: string, task: Task, repo: RepoConfig, patch: Buffer | null, logName: string): Promise<Graded> {
   const results = new Map<string, boolean>();
   let log = "";
   const box = await Sandbox.start(image, repo);
@@ -49,14 +53,68 @@ export async function grade(image: string, task: Task, repo: RepoConfig, patch: 
   }
 }
 
+// Runs the repo's quality checks on the starting code, plus a patch if there is one. In a
+// sandbox of its own, so no check can affect a grade. The tests are the starting code's, and
+// issues in them don't count: an agent's edits to tests are left out of its patch, so an old
+// test may not match the new code.
+export const measureTree = (...args: Parameters<typeof measure>): Promise<Measurements> => whole(measure(...args));
+
+async function measure(image: string, repo: RepoConfig, patch: Buffer | null, logName: string): Promise<Measurements> {
+  const found: Measurements = {};
+  let log = "";
+  const box = await Sandbox.start(image, repo);
+  try {
+    // Before the patch, so a change can't add or remove a check.
+    const checks: QualityCheck[] = [];
+    for (const c of repo.quality.checks) if ((await box.sh(`test -e ${quote(c.needs)}`)).code === 0) checks.push(c);
+    const none = (why: string) => Object.fromEntries(checks.map((c) => [c.tool, { why }])) as Measurements;
+    if (patch && patch.length > 0) {
+      await box.must("cat > /tmp/change.patch", { input: patch });
+      if ((await box.sh("git apply --whitespace=nowarn /tmp/change.patch")).code !== 0) return none("the change doesn't apply");
+    }
+    // The build writes files that the type check needs.
+    for (const command of repo.prepare) {
+      const r = await box.sh(command, { timeoutMs: TEST_TIMEOUT });
+      log += `$ ${command}\n${r.stdout}${r.stderr}\n`;
+      if (r.code !== 0) return none("the code doesn't build");
+    }
+    for (const s of repo.quality.settings.map(quote))
+      await box.must(`rm -rf -- ${s} && if git cat-file -e HEAD:${s} 2>/dev/null; then git checkout -q HEAD -- ${s}; fi`);
+    for (const c of checks) {
+      const r = await box.sh(c.command, { timeoutMs: QUALITY_TIMEOUT });
+      log += `$ ${c.command}\n(exit ${r.code})\n${r.stdout}${r.stderr}\n`;
+      const m = read(c.tool, r);
+      found[c.tool] = "issues" in m ? { issues: outsideTests(m.issues, repo.overlay) } : m;
+    }
+    return found;
+  } finally {
+    await box.close();
+    writeLog(logName, log);
+  }
+}
+
+// What a change added to the starting code's issues, which its check measured. Throws only
+// when the tool is stopped: a check that breaks must not cost a run its result.
+export async function measureQuality(image: string, task: Task, repo: RepoConfig, before: Measurements, patch: Buffer, realLines: number, logName: string): Promise<Quality> {
+  const tried = await measureTree(image, repo, patch, logName).catch((e: unknown) => {
+    if (stopping()) throw e;
+    const why = `the sandbox broke: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`;
+    return Object.fromEntries(repo.quality.checks.map((c) => [c.tool, { why }])) as Measurements;
+  });
+  return combine(qualityInputs(task, repo), before, tried, changeOf(patch, repo), realLines);
+}
+
+// The same for both patches, whatever the owner's git settings: their sizes are compared.
+const DIFF = ["--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--diff-algorithm=myers", "--find-renames", "--unified=3"];
+
 export async function solutionPatch(task: Task, repo: RepoConfig): Promise<Buffer> {
-  return run("git", ["-C", repo.path, "diff", "--binary", "--no-color", "--no-ext-diff", task.base, task.solution, "--", ".", ...excluded(repo)]);
+  return run("git", ["-C", repo.path, "diff", ...DIFF, task.base, task.solution, "--", ".", ...excluded(repo)]);
 }
 
 // The agent's changes since the starting commit, without its edits to the tests.
 export async function agentPatch(box: Sandbox, repo: RepoConfig): Promise<Buffer> {
   const paths = [".", ...excluded(repo)].map(quote).join(" ");
-  return box.must(`git add -A && git diff --cached --binary --no-color --no-ext-diff "$(git rev-list --max-parents=0 HEAD | tail -1)" -- ${paths}`);
+  return box.must(`git add -A && git diff --cached ${DIFF.join(" ")} "$(git rev-list --max-parents=0 HEAD | tail -1)" -- ${paths}`);
 }
 
 // Sorts the tests by what they did before and after the real change.
@@ -90,7 +148,13 @@ export async function checkTask(image: string, task: Task, repo: RepoConfig, say
   const first = await grade(image, task, repo, patch, `${task.repo}-${task.id}-after-1.log`);
   say("tests with the real change (2 of 2)");
   const second = await grade(image, task, repo, patch, `${task.repo}-${task.id}-after-2.log`);
-  return { inputs: checkInputs(task, repo), ...compare(before, first, second) };
+  const result = { inputs: checkInputs(task, repo), ...compare(before, first, second) };
+  if (!result.ok) return result;
+  say("quality checks without the change");
+  const issues = await measureTree(image, repo, null, `${task.repo}-${task.id}-quality-before.log`);
+  say("quality checks with the real change");
+  const real = await measureQuality(image, task, repo, issues, patch, changeOf(patch, repo).lines, `${task.repo}-${task.id}-quality-after.log`);
+  return { ...result, quality: { before: issues, real } };
 }
 
 // broke: the required tests that passed before the change and don't now.
