@@ -48,7 +48,9 @@ npm run sailplan -- run --repo rd-blog --task pr-126 --max-usd 30 --yes
 
 `run` spends nothing without both `--max-usd` and `--yes`. It never starts a run that
 could pass the limit, and Claude Code stops each run at `perRunCapUsd`. A stopped run
-picks up where it left off. Ctrl-C records what the current run cost before it stops.
+picks up where it left off. Ctrl-C records the current run before it stops: with its cost
+if the agent had finished, and as a broken run at the full `perRunCapUsd`, marked as assumed,
+if it was cut off, since Claude Code reports a cost only when it ends.
 
 ## What the answers mean
 
