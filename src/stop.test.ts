@@ -22,6 +22,8 @@ test("work that was going on when the tool stopped gives no result", async () =>
   const began = Date.now();
   const waiting = waitFor("db", async () => false);
   const build = tryRun("sh", ["-c", "sleep 20 & wait"], { stoppable: true });
+  // Long enough for the build to start its own command, which must end with it.
+  await new Promise((r) => setTimeout(r, 200));
   await stop();
   assert.equal(stopping(), true);
   finish("0 tests passed");
@@ -30,6 +32,7 @@ test("work that was going on when the tool stopped gives no result", async () =>
   assert.ok(Date.now() - began < 5000, "it doesn't wait out the full minute, while a graded run waits to be saved");
   await assert.rejects(Sandbox.start("none", repo), /stopped before it started/);
   assert.notEqual((await build).code, 0, "stopping ends a build that was under way");
+  assert.ok(Date.now() - began < 5000, "and what the build had started, which would hold it open");
 });
 
 test("once stopped, no further run starts and a quality check gives no measurement", async () => {
@@ -48,7 +51,9 @@ test("one Ctrl-C that npm passes on twice only stops, and a later one quits", ()
   assert.deepEqual([act(5000), act(5001), act(5999), act(6000)], ["stop", "ignore", "ignore", "exit"]);
 });
 
-test("stopping ends a command that can be stopped, with what it started, and no other", async () => {
+// The tool is stopped by now, so the build here ends as it starts: the test above is the one
+// that shows a build under way ends with what it started.
+test("stopping ends a command that can be stopped, also one started later, and no other", async () => {
   const started = Date.now();
   const build = tryRun("sh", ["-c", "sleep 20 & wait"], { stoppable: true });
   const other = tryRun("sh", ["-c", "sleep 1; echo finished"]);
