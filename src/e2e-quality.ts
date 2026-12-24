@@ -71,6 +71,15 @@ const crashed = await measureTree(image, broken, null, `${task.repo}-${task.id}-
 for (const t of QUALITY_TOOLS) assert.ok(crashed[t] && "why" in crashed[t], `${t} crashed but gave ${JSON.stringify(crashed[t])}`);
 ok("a check whose settings can't be read is not measured");
 
+// The starting code's tests stay as they are whatever a change does, so an issue in them is
+// nobody's. The file is written where the check runs, since a change can't carry it there.
+const unformatted = "<?php\nnamespace Tests;\nclass Unformatted { public function a( ): int { return  1; } }\n";
+const pint = repo.quality.checks.filter((c) => c.tool === "pint");
+const withFile = (path: string) => ({ ...repo, quality: { ...repo.quality, checks: pint.map((c) => ({ ...c, command: `printf '%b' '${unformatted}' > ${path}; ${c.command}` })) } });
+assert.deepEqual(await measureTree(image, withFile("app/Unformatted.php"), null, `${task.repo}-${task.id}-e2e-quality-app.log`), { pint: { issues: [{ file: "app/Unformatted.php", what: "not formatted" }] } });
+assert.deepEqual(await measureTree(image, withFile("tests/Unformatted.php"), null, `${task.repo}-${task.id}-e2e-quality-tests.log`), { pint: { issues: [] } });
+ok("an issue in the tests isn't counted, and the same one outside them is");
+
 const unparsable = await trial(write({ "app/Broken.php": "<?php\nclass {{{\n" }));
 assert.deepEqual([added(unparsable.quality).pint, added(unparsable.quality).phpstan], [null, null]);
 ok(`PHP that can't be parsed is not measured (${unparsable.quality!.checks.pint!.why})`);

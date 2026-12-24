@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { interrupt, tryRun } from "./exec.ts";
-import { repo } from "./fixtures.ts";
+import { record, repo, setups, task } from "./fixtures.ts";
+import { measureQuality } from "./grade.ts";
+import { runAll } from "./runner.ts";
 import { onCtrlC, Sandbox, stop, stopping, waitFor, whole } from "./sandbox.ts";
 
 test("Ctrl-C doesn't reach the commands it runs, so none is cut short before the tool knows", async () => {
@@ -19,6 +21,7 @@ test("work that was going on when the tool stopped gives no result", async () =>
   // A sandbox waiting for its database, whose container stop() removes: it never gets ready.
   const began = Date.now();
   const waiting = waitFor("db", async () => false);
+  const build = tryRun("sh", ["-c", "sleep 20 & wait"], { stoppable: true });
   await stop();
   assert.equal(stopping(), true);
   finish("0 tests passed");
@@ -26,6 +29,18 @@ test("work that was going on when the tool stopped gives no result", async () =>
   await assert.rejects(waiting, /stopped while it was starting/);
   assert.ok(Date.now() - began < 5000, "it doesn't wait out the full minute, while a graded run waits to be saved");
   await assert.rejects(Sandbox.start("none", repo), /stopped before it started/);
+  assert.notEqual((await build).code, 0, "stopping ends a build that was under way");
+});
+
+test("once stopped, no further run starts and a quality check gives no measurement", async () => {
+  assert.equal(stopping(), true);
+  const trials = [1, 2, 3].map((repeat) => ({ task, setup: setups.setups[0]!, repeat }));
+  const saved: unknown[] = [];
+  const r = await runAll(trials, repo, setups, 100, () => {}, async () => record({ costUsd: 2 }), (x) => saved.push(x));
+  assert.deepEqual(r, { spent: 2, ran: 1, stopped: "you stopped it" });
+  assert.equal(saved.length, 1, "the run that was under way is still saved");
+  // Not "the sandbox broke", which would be saved as a measurement that failed.
+  await assert.rejects(measureQuality("none", task, repo, {}, Buffer.alloc(0), 1, "none.log"), /stopped before it started/);
 });
 
 test("one Ctrl-C that npm passes on twice only stops, and a later one quits", () => {
