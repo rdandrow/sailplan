@@ -40,6 +40,8 @@ test("stopping ends a command that can be stopped, with what it started, and no 
   await new Promise((r) => setTimeout(r, 200));
   interrupt();
   assert.notEqual((await build).code, 0);
+  // An image build that begins just after Ctrl-C, once its files are ready.
+  assert.notEqual((await tryRun("sh", ["-c", "sleep 20 & wait"], { stoppable: true })).code, 0, "one started after the stop ends too");
   assert.equal((await other).stdout.toString(), "finished\n");
   assert.ok(Date.now() - started < 10_000);
 });
