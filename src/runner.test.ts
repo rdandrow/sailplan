@@ -186,12 +186,17 @@ test("bad config is refused with the file and the problem", () => {
   assert.throws(() => config.loadSetups(), /b: needs agent/);
   assert.throws(() => config.loadRepo("../x"), /isn't a valid repo name/);
 
-  const repoFile = (extra: string) => put("config/repos/app.yaml", `name: app\npath: app\nbranch: main\ndockerfile: app.Dockerfile\n${["overlay", "strip", "lockfiles", "sourceMatch", "backendMatch", "frontendMatch", "services", "prepare", "tests"].map((k) => `${k}: []`).join("\n")}\n${extra}`);
+  const repoFile = (extra: string) => put("config/repos/app.yaml", `name: app\npath: app\nbranch: main\ndockerfile: app.Dockerfile\n${["overlay", "strip", "lockfiles", "sourceMatch", "backendMatch", "frontendMatch", "services", "prepare", "tests"].filter((k) => !extra.startsWith(`${k}:`)).map((k) => `${k}: []`).join("\n")}\n${extra}`);
   repoFile("");
   assert.deepEqual(config.loadRepo("app").quality, { settings: [], checks: [] });
   assert.deepEqual(config.loadRepo("app").leaveOut, []);
-  repoFile("leaveOut: ['tests/a.php::it works']\n");
+  const leaveOut = (name: string) => repoFile(`tests: [{ match: "tests/**/*.php", command: x }]\nleaveOut: ['${name}']\n`);
+  leaveOut("tests/a.php::it works");
   assert.deepEqual(config.loadRepo("app").leaveOut, ["tests/a.php::it works"]);
+  for (const name of ["it works", "tests/a.php", "tests.a.Suite::it works", "src/a.php::it works"]) {
+    leaveOut(name);
+    assert.throws(() => config.loadRepo("app"), /leaveOut: ".*" must be file::test, with a file that one of the tests' patterns matches/, name);
+  }
   const checks = (...c: string[]) => repoFile(`quality: { settings: [pint.json], checks: [${c.join(", ")}] }\n`);
   checks("{ tool: pint, needs: a, command: x }");
   assert.equal(config.loadRepo("app").quality.checks.length, 1);

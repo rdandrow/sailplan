@@ -28,16 +28,32 @@ test("a name used twice passes only if both tests pass", () => {
   assert.deepEqual([...r], [["f::a", false]]);
 });
 
-test("a check sorts tests into proof, guards and unstable", () => {
-  const before = graded({ old: true, fixed: false, flaky: false, broken: false });
-  const c = compare([before, before], [graded({ old: true, fixed: true, added: true, flaky: true, broken: false }), graded({ old: true, fixed: true, added: true, flaky: false, broken: false })]);
-  assert.deepEqual(c, { ok: true, reason: "", failToPass: ["added", "fixed"], passToPass: ["old"], unstable: ["flaky"], leftOut: [] });
+test("a check sorts tests into proof and guards", () => {
+  const before = graded({ old: true, fixed: false, broken: false });
+  const after = graded({ old: true, fixed: true, added: true, broken: false });
+  assert.deepEqual(compare([before, before], [after, after]), { ok: true, reason: "", failToPass: ["added", "fixed"], passToPass: ["old"], unstable: [], leftOut: [] });
 });
 
-test("a test that only sometimes passes on the starting code isn't used for grading", () => {
-  const after = graded({ old: true, fixed: true, shaky: true, sometimes: true });
-  const c = compare([graded({ old: true, fixed: false, shaky: true, sometimes: false }), graded({ old: true, fixed: false, shaky: false, sometimes: true })], [after, after]);
-  assert.deepEqual([c.failToPass, c.passToPass, c.unstable], [["fixed"], ["old"], ["shaky", "sometimes"]]);
+test("a test whose two runs disagree rejects the check and is named, on the starting code or the real change", () => {
+  const before = graded({ old: true, fixed: false, t: true });
+  const after = graded({ old: true, fixed: true, t: true });
+  const off = (g: Graded) => graded({ ...Object.fromEntries(g.results), t: false });
+  assert.equal(compare([before, before], [after, after]).ok, true);
+  for (const c of [compare([before, off(before)], [after, after]), compare([off(before), before], [after, after]), compare([before, before], [after, off(after)]), compare([before, before], [off(after), after])]) {
+    assert.deepEqual([c.ok, c.unstable], [false, ["t"]]);
+    assert.match(c.reason, /^1 of its tests passed in one run and not the other \(t\): check it again, and name in the repo's leaveOut/);
+  }
+  assert.equal(compare([before, off(before)], [off(after), off(after)]).ok, true, "a test the real change doesn't pass isn't graded, so its runs don't matter");
+});
+
+test("one broken run rejects the check, so a task isn't graded without its guards", () => {
+  const names = ["fixed", "g1", "g2", "g3", "g4"];
+  const all = (pass: (n: string) => boolean) => graded(Object.fromEntries(names.map((n) => [n, pass(n)])));
+  const [before, after, broken] = [all((n) => n !== "fixed"), all(() => true), all(() => false)];
+  const c = compare([before, broken], [after, after]);
+  assert.deepEqual([c.ok, c.unstable], [false, ["g1", "g2", "g3", "g4"]]);
+  assert.match(c.reason, /^4 of its tests passed in one run and not the other \(g1, g2, g3, \.\.\.\)/);
+  assert.match(compare([before, before], [broken, after]).reason, /^5 of its tests/);
 });
 
 test("a test the repo's config leaves out isn't used for grading, however steady it looked", () => {
@@ -48,29 +64,17 @@ test("a test the repo's config leaves out isn't used for grading, however steady
   assert.match(compare([before, before], [after, after], ["fixed"]).reason, /already passes without the change/, "leaving out the only proof leaves none");
 });
 
-test("a check runs the starting code twice and the real change twice, and leaves out what the repo names", async () => {
+test("a check runs the starting code twice and the real change twice, and leaves out what the repo names for this task", async () => {
   const patch = Buffer.from("the real change");
   const calls: string[] = [];
-  const c = await checkTests(task, { ...repo, leaveOut: ["known"] }, patch, () => {}, async (p, logName) => {
+  // other.test.js isn't one of this task's test files, so its test isn't left out: the check's hash wouldn't show it.
+  const c = await checkTests(task, { ...repo, leaveOut: ["tests/a.test.js::known", "tests/other.test.js::elsewhere"] }, patch, () => {}, async (p, logName) => {
     calls.push(`${p === patch ? "real" : p} ${logName}`);
-    // shaky fails only in the second run of the starting code.
-    return graded({ old: true, known: true, fixed: p !== null, shaky: calls.length !== 2 });
+    // known fails only in the second run of the starting code.
+    return graded({ old: true, "tests/other.test.js::elsewhere": true, fixed: p !== null, "tests/a.test.js::known": calls.length !== 2 });
   });
   assert.deepEqual(calls, ["null app-pr-1-before-1.log", "null app-pr-1-before-2.log", "real app-pr-1-after-1.log", "real app-pr-1-after-2.log"]);
-  assert.deepEqual(c, { ok: true, reason: "", failToPass: ["fixed"], passToPass: ["old"], unstable: ["shaky"], leftOut: ["known"] });
-});
-
-test("a check is rejected when a whole run broke, so its guards aren't all dropped as unstable", () => {
-  const names = ["fixed", "g1", "g2", "g3", "g4", "g5", "g6"];
-  const all = (pass: (n: string) => boolean) => graded(Object.fromEntries(names.map((n) => [n, pass(n)])));
-  const [before, after, broken] = [all((n) => n !== "fixed"), all(() => true), all(() => false)];
-  assert.equal(compare([before, before], [after, after]).ok, true);
-  for (const c of [compare([before, broken], [after, after]), compare([broken, before], [after, after]), compare([before, before], [after, broken])]) {
-    assert.match(c.reason, /6|7/);
-    assert.match(c.reason, /tests passed in one run and not the other.*check it again/);
-  }
-  const five = all((n) => n === "g6");
-  assert.equal(compare([before, five], [after, after]).ok, true, "five flaky tests are left out, and the rest still grade");
+  assert.deepEqual(c, { ok: true, reason: "", failToPass: ["fixed"], passToPass: ["old", "tests/other.test.js::elsewhere"], unstable: [], leftOut: ["tests/a.test.js::known"] });
 });
 
 test("a check rejects tests that can't tell a solution from nothing", () => {

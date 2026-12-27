@@ -1,4 +1,4 @@
-import { checkInputs, qualityInputs } from "./config.ts";
+import { checkInputs, leftOutOf, qualityInputs } from "./config.ts";
 import { matchesAny } from "./classify.ts";
 import { run } from "./exec.ts";
 import { parseJunit } from "./junit.ts";
@@ -117,14 +117,12 @@ export async function agentPatch(box: Sandbox, repo: RepoConfig): Promise<Buffer
   return box.must(`git add -A && git diff --cached ${DIFF.join(" ")} "$(git rev-list --max-parents=0 HEAD | tail -1)" -- ${paths}`);
 }
 
-// More tests than this whose two runs disagree means a run broke (a service that wasn't up,
-// a runner that stopped), not that many tests are flaky. Leaving them all out would grade
-// with few guards or none, so the check is rejected and has to run again.
-const MAX_UNSTABLE = 5;
-
 // Sorts the tests by what they did before and after the real change. Each state is run
-// twice: a test that passes in only one run of either would fail good work now and then, so
-// it isn't used. Two runs miss a test that fails rarely, and leaveOut names those.
+// twice, and the two runs must agree on every test: one that passes in only one of them
+// would fail good work now and then, and a run that broke (a service that wasn't up) would
+// look like many such tests. So any disagreement rejects the check, and the owner checks
+// again or names the test in the repo's leaveOut. Dropping it here instead wouldn't last: the
+// next check would probably put it back. leaveOut: this task's tests that grading ignores.
 export function compare(before: [Graded, Graded], [first, second]: [Graded, Graded], leaveOut: string[] = []): Omit<CheckResult, "inputs"> {
   const names = new Set([...first.results.keys(), ...second.results.keys()]);
   const passed = (g: Graded, n: string) => g.results.get(n) === true;
@@ -136,13 +134,12 @@ export function compare(before: [Graded, Graded], [first, second]: [Graded, Grad
     else if (a !== b || (a && c !== d)) unstable.push(n);
     else if (a) (c ? passToPass : failToPass).push(n);
   }
-  const stable = failToPass.length + passToPass.length;
   const reason =
     !before[0].prepared || !before[1].prepared ? "the starting code doesn't build, so this environment doesn't suit it"
     : !first.applied || !second.applied ? "the real change doesn't apply"
     : !first.prepared || !second.prepared ? "the real change doesn't build here"
-    : unstable.length > MAX_UNSTABLE ? `${unstable.length} tests passed in one run and not the other, too many to be flaky tests: a run probably broke, so check it again`
-    : stable === 0 ? "none of its tests pass here, even with the real change"
+    : unstable.length > 0 ? `${unstable.length} of its tests passed in one run and not the other (${unstable.slice(0, 3).join(", ")}${unstable.length > 3 ? ", ..." : ""}): check it again, and name in the repo's leaveOut any test that does this on code that's right`
+    : failToPass.length + passToPass.length === 0 ? "none of its tests pass here, even with the real change"
     : failToPass.length === 0 ? "every test already passes without the change, so they can't tell a solution from nothing"
     : "";
   return { ok: reason === "", reason, failToPass, passToPass, unstable, leftOut };
@@ -158,7 +155,7 @@ export async function checkTests(task: Task, repo: RepoConfig, patch: Buffer, sa
       runs.push(await tests(p, `${task.repo}-${task.id}-${name}-${i}.log`));
     }
   }
-  return compare([runs[0]!, runs[1]!], [runs[2]!, runs[3]!], repo.leaveOut);
+  return compare([runs[0]!, runs[1]!], [runs[2]!, runs[3]!], leftOutOf(task, repo));
 }
 
 // Free: runs the tests with and without the real change, and calls no model.

@@ -117,8 +117,8 @@ export type CheckResult = {
   failToPass: string[];
   // Tests that pass both before and after.
   passToPass: string[];
-  // Passed in one run and not the other, of the starting code or of the real change. Not
-  // used for grading.
+  // Passed in one run and not the other, of the starting code or of the real change. Any
+  // of these rejects the check.
   unstable: string[];
   // This task's tests that the repo's leaveOut names. Not used for grading.
   leftOut: string[];

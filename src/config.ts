@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parse, stringify } from "yaml";
+import { matchesAny } from "./classify.ts";
 import { LAYERS, QUALITY_TOOLS, SIZES, TYPES, type CheckResult, type RepoConfig, type RunRecord, type Setup, type SetupsConfig, type Task } from "./types.ts";
 
 // SAILPLAN_ROOT lets tests point at a throwaway project.
@@ -89,6 +90,10 @@ export function loadRepo(name: string): RepoConfig {
   for (const p of [...c.overlay, ...c.strip]) need(plainPath(p), path, `"${p}" must be a plain path inside the repo`);
   const leaveOut = c.leaveOut ?? [];
   need(Array.isArray(leaveOut) && leaveOut.every((n) => typeof n === "string" && n !== ""), path, "leaveOut must list test names");
+  // leftOutOf finds a task's left-out tests by their file, so a name without one would do nothing.
+  for (const n of leaveOut) {
+    need(n.includes("::") && c.tests.some((t) => matchesAny(n.split("::")[0]!, [t.match])), path, `leaveOut: "${n}" must be file::test, with a file that one of the tests' patterns matches`);
+  }
   const q = c.quality ?? { settings: [], checks: [] };
   need(Array.isArray(q.settings) && q.settings.every(plainPath), path, "quality.settings must list plain paths inside the repo");
   need(Array.isArray(q.checks), path, "quality.checks must be a list");
@@ -115,7 +120,9 @@ export const setupHash = (s: Setup, c: SetupsConfig, instructions = instructions
 const PIPELINE = 3;
 
 // The repo's left-out tests that are in this task's test files. A name is file::test.
-const leftOutOf = (t: Task, r: RepoConfig) => r.leaveOut.filter((n) => t.testFiles.includes(n.split("::")[0]!)).sort();
+// Grading and the check's hash both use this, so a test is never left out without the hash
+// showing it.
+export const leftOutOf = (t: Task, r: RepoConfig) => r.leaveOut.filter((n) => t.testFiles.includes(n.split("::")[0]!)).sort();
 
 // Everything a check depends on. If any of it changes, the check has to run again. Only
 // this task's left-out tests count: naming one more mustn't set aside the other tasks'
