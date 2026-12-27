@@ -51,6 +51,6 @@
 
 **Existing tests**
 
-Some check the old behavior, or use mocks and data that lack what this change needs, and will
-fail once this is done. That's expected: leave them, and don't change the app's code to make
-them pass.
+Some check behavior that this changes, or use mocks and data that lack something it asks for,
+and will fail once it's done. Leave those, and don't change the app's code to make them pass.
+Any other test that starts failing is a real problem to fix.
