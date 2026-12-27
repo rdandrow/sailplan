@@ -1,6 +1,6 @@
 # The agent setups being compared. Change a setup's model or effort and its old results
 # are set aside, because they describe something else.
-claudeCodeVersion: "2.1.345"   # installed in every task image, so all runs use one version
+claudeCodeVersion: "2.1.358"   # installed in every task image, so all runs use one version. It must know every enabled model: 2.1.345 predates the 5.6 models
 default: sonnet                # used when there isn't enough evidence to pick
 perRunCapUsd: 10               # Claude Code stops a run that reaches this; it counts as a failure (plan decision 2)
 timeoutMinutes: 30
@@ -28,10 +28,6 @@ setups:
       at: task
     repoFiles: [.claude]
     enabled: true
-  # The models before 5.6, set up exactly as sonnet and opus are, so only the model differs.
-  # For seeing what the newer models change, not for picking: drop them once that's known.
-  - { name: sonnet-5-5, agent: claude-code, model: claude-sonnet-5-5, effort: medium, settings: { skillListingBudgetFraction: 0.03 }, repoFiles: [.claude], enabled: true }
-  - { name: opus-5-5, agent: claude-code, model: claude-opus-5-5, effort: medium, settings: { skillListingBudgetFraction: 0.03 }, repoFiles: [.claude], enabled: true }
   - { name: haiku, agent: claude-code, model: claude-haiku-5-5, enabled: false }
   - { name: fable, agent: claude-code, model: claude-fable-5-2, effort: medium, enabled: false }
   # Free: changes nothing, so every task must come back as a failure. Tests the pipeline.
