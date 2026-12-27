@@ -175,7 +175,7 @@ The owner does these **after step 6 and before calibration**. Nothing earlier ne
    and an unfair one would skew the results.
    Each was checked against its PR's hidden tests on 2026-12-26, and reworded where a
    reasonable solution would have failed a test or the text gave a cause away. The owner's
-   read of those changes is this item.
+   read of those changes is this item, and merging PR 7, which makes them, completes it.
 2. **Link a Console organization** on claude.ai: Settings > Billing > API credits > Link
    organization. This needs seven days on the plan. Only one can be linked, and changing it
    later means contacting support, so choose with care.
