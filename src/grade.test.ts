@@ -111,6 +111,15 @@ test("a run that never got to its tests rejects the check, but says nothing abou
   }
 });
 
+test("a run that never got to its tests doesn't hide a test whose other two runs disagree", () => {
+  const before = graded({ t: true, fixed: false }), after = graded({ t: true, fixed: true });
+  const unbuilt = graded({}, { prepared: false });
+  const off = (g: Graded) => graded({ ...Object.fromEntries(g.results), t: false });
+  assert.deepEqual(compare([unbuilt, before], [after, off(after)]).unstable, ["t"]);
+  assert.deepEqual(compare([before, off(before)], [after, unbuilt]).unstable, ["t"]);
+  assert.deepEqual(compare([before, off(before)], [unbuilt, after]).unstable, ["t"]);
+});
+
 test("an attempt has to pass the proof and not break the guards", () => {
   const check = { inputs: "", ok: true, reason: "", failToPass: ["new"], passToPass: ["old"], unstable: ["flaky"], leftOut: [] };
   assert.deepEqual(score(check, graded({ new: true, old: true, flaky: false })), { passed: 2, total: 2, broke: [], reason: "all required tests pass" });
