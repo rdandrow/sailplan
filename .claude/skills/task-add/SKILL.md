@@ -23,7 +23,8 @@ helps one, and the results then measure the instruction, not the setups.
      from the fix, no "the bug was in X";
    - only what the PR's tests check. Leave out extras the PR also did;
    - if the real change breaks existing tests, a line saying that those which contradict it, or
-     lack what it needs, can be left failing, and that any other failure is a real problem. To find out, run the starting code's own tests with the real change applied:
+     lack something it needs, can be left failing, and that any other failure is a real
+     problem. To find out, run the starting code's own tests with the real change applied:
      `check` doesn't, because it puts the PR's tests in first. Don't ask for them to be
      updated: that's never graded, and a run that hits its limits fails without being graded.
 

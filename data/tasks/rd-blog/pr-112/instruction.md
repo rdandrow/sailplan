@@ -52,6 +52,6 @@ server stores UTC.
 
 **Existing tests**
 
-Some check behavior that this changes, or use mocks and data that lack something it asks for,
+Some check behavior that this changes, or use mocks and data that lack something it needs,
 and will fail once it's done. Leave those, and don't change the app's code to make them pass.
 Any other test that starts failing is a real problem to fix.
