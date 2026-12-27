@@ -117,9 +117,10 @@ affects a pick, and isn't tested for chance.
 - `recommend` and `backtest` count a task as solved when most tries pass, however many tries
   each setup had. Give every setup the same `--repeats`; `compare` evens them out itself.
 - A test that fails now and then can fail a right answer. A check runs the starting code and
-  the real change twice each, and grades with no test whose two runs disagree. That misses a
-  test that fails rarely, so a repo's config can name tests to leave out (`leaveOut`):
-  `rd-blog` names one. Another rare one could still be there.
+  the real change twice each, and grades with no test whose two runs disagree. More than five
+  such tests reject the check, since a broken run is likelier than that many flaky tests. Two
+  runs miss a test that fails rarely, so a repo's config can name tests to leave out
+  (`leaveOut`): `rd-blog` names one. Another rare one could still be there.
 - The models may have seen public repos like `rd-blog` in training.
 - `type` and `size` from a sentence are guesses from keywords. Flags override them.
 - All seven tasks added so far are bugfixes (going by their branch names), so the pilot

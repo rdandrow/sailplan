@@ -1,5 +1,5 @@
 {
-  "inputs": "3e33932be082",
+  "inputs": "fb32527b128c",
   "ok": true,
   "reason": "",
   "failToPass": [
@@ -65,7 +65,7 @@
       }
     },
     "real": {
-      "inputs": "49a98501c41c",
+      "inputs": "6f660be3c468",
       "checks": {
         "pint": {
           "added": 0,

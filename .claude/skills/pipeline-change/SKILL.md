@@ -13,8 +13,9 @@ something while an agent can't see or change what grades it (`CLAUDE.md` rule 3)
    Every task check and every result then stops counting, and `tasks` shows each task as
    "has changed since it was checked". Not needed for a change that can't alter any
    check or grade (a log message, a refactor with identical output): say so in the PR.
-   A change to a repo's Dockerfile, `overlay`, `strip`, `env`, `services`, `prepare`,
-   `tests` or `leaveOut` already changes its tasks' check hash (`checkInputs`); its other fields don't.
+   A change to a repo's Dockerfile, `overlay`, `strip`, `env`, `services`, `prepare` or
+   `tests` already changes its tasks' check hash (`checkInputs`); its other fields don't.
+   A test added to `leaveOut` changes it only for the tasks whose test files hold that test.
 3. **Keep the grader hidden.** After the change, an agent still can't see the PR's
    tests, the real fix, git history, a remote or the internet, and its own edits to
    the tests or anything outside its change can't reach grading. A change that touches

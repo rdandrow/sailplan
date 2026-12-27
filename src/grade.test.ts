@@ -60,6 +60,19 @@ test("a check runs the starting code twice and the real change twice, and leaves
   assert.deepEqual(c, { ok: true, reason: "", failToPass: ["fixed"], passToPass: ["old"], unstable: ["shaky"], leftOut: ["known"] });
 });
 
+test("a check is rejected when a whole run broke, so its guards aren't all dropped as unstable", () => {
+  const names = ["fixed", "g1", "g2", "g3", "g4", "g5", "g6"];
+  const all = (pass: (n: string) => boolean) => graded(Object.fromEntries(names.map((n) => [n, pass(n)])));
+  const [before, after, broken] = [all((n) => n !== "fixed"), all(() => true), all(() => false)];
+  assert.equal(compare([before, before], [after, after]).ok, true);
+  for (const c of [compare([before, broken], [after, after]), compare([broken, before], [after, after]), compare([before, before], [after, broken])]) {
+    assert.match(c.reason, /6|7/);
+    assert.match(c.reason, /tests passed in one run and not the other.*check it again/);
+  }
+  const five = all((n) => n === "g6");
+  assert.equal(compare([before, five], [after, after]).ok, true, "five flaky tests are left out, and the rest still grade");
+});
+
 test("a check rejects tests that can't tell a solution from nothing", () => {
   const same = graded({ a: true });
   assert.match(compare([same, same], [same, same]).reason, /already passes without the change/);

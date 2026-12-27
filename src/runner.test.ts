@@ -32,7 +32,10 @@ test("a task runs only once it is checked, unchanged since, and reviewed", () =>
   const good = { inputs: config.checkInputs(task, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [], leftOut: [], quality: { before: {}, real: quality(config.qualityInputs(task, repo)) } };
   config.saveCheck(task, good);
   assert.equal(notReady(task, repo), null);
-  assert.notEqual(config.checkInputs(task, { ...repo, leaveOut: ["tests/a.test.js::x"] }), good.inputs, "leaving a test out changes the grade, so the check runs again");
+  const leavingOut = (...leaveOut: string[]) => config.checkInputs(task, { ...repo, leaveOut });
+  assert.notEqual(leavingOut("tests/a.test.js::x"), good.inputs, "leaving a test out changes the grade, so the check runs again");
+  assert.equal(leavingOut("tests/other.test.js::x"), good.inputs, "a test left out of another task's files changes nothing here, so results that were paid for stay");
+  assert.equal(leavingOut("tests/a.test.js::x", "tests/a.test.js::y"), leavingOut("tests/a.test.js::y", "tests/other.test.js::x", "tests/a.test.js::x"), "the order doesn't matter");
   assert.match(notReady({ ...task, instruction: "draft" }, repo)!, /draft/);
   assert.match(notReady(task, { ...repo, prepare: ["make"] })!, /changed since/);
   const { quality: _, ...old } = good;

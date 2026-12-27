@@ -158,8 +158,10 @@ unique slugs for duplicate titles" reads two posts back in no set order, and exp
 It failed once in step 6's three re-checks, on PR 110's untouched code, and never in 240 runs on
 its own. PRs 112 and 113 were graded with it too, so one unlucky run would have counted a right
 answer as wrong. A check now runs the starting code twice, as it does the real change, and
-uses no test whose two runs disagree. That would rarely catch this one, so `leaveOut` in
-`config/repos/rd-blog.yaml` names it.
+uses no test whose two runs disagree (more than five of them reject the check: a run
+probably broke). That would rarely catch this one, so `leaveOut` in
+`config/repos/rd-blog.yaml` names it. Naming a test there sets aside only the tasks that
+have it.
 *Found:* all seven tasks pass again. PRs 110, 112 and 113 each lose that one guard test, no
 other test moved, and no test's two runs disagreed.
 

@@ -117,6 +117,11 @@ export async function agentPatch(box: Sandbox, repo: RepoConfig): Promise<Buffer
   return box.must(`git add -A && git diff --cached ${DIFF.join(" ")} "$(git rev-list --max-parents=0 HEAD | tail -1)" -- ${paths}`);
 }
 
+// More tests than this whose two runs disagree means a run broke (a service that wasn't up,
+// a runner that stopped), not that many tests are flaky. Leaving them all out would grade
+// with few guards or none, so the check is rejected and has to run again.
+const MAX_UNSTABLE = 5;
+
 // Sorts the tests by what they did before and after the real change. Each state is run
 // twice: a test that passes in only one run of either would fail good work now and then, so
 // it isn't used. Two runs miss a test that fails rarely, and leaveOut names those.
@@ -136,6 +141,7 @@ export function compare(before: [Graded, Graded], [first, second]: [Graded, Grad
     !before[0].prepared || !before[1].prepared ? "the starting code doesn't build, so this environment doesn't suit it"
     : !first.applied || !second.applied ? "the real change doesn't apply"
     : !first.prepared || !second.prepared ? "the real change doesn't build here"
+    : unstable.length > MAX_UNSTABLE ? `${unstable.length} tests passed in one run and not the other, too many to be flaky tests: a run probably broke, so check it again`
     : stable === 0 ? "none of its tests pass here, even with the real change"
     : failToPass.length === 0 ? "every test already passes without the change, so they can't tell a solution from nothing"
     : "";

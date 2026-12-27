@@ -114,9 +114,14 @@ export const setupHash = (s: Setup, c: SetupsConfig, instructions = instructions
 // no longer count.
 const PIPELINE = 3;
 
-// Everything a check depends on. If any of it changes, the check has to run again.
+// The repo's left-out tests that are in this task's test files. A name is file::test.
+const leftOutOf = (t: Task, r: RepoConfig) => r.leaveOut.filter((n) => t.testFiles.includes(n.split("::")[0]!)).sort();
+
+// Everything a check depends on. If any of it changes, the check has to run again. Only
+// this task's left-out tests count: naming one more mustn't set aside the other tasks'
+// results, which were paid for.
 export const checkInputs = (t: Task, r: RepoConfig) =>
-  hash([PIPELINE, t.base, t.solution, t.testFiles, r.overlay, r.strip, r.env, r.services, r.prepare, r.tests, r.leaveOut, readFileSync(at("config", "repos", r.dockerfile), "utf8")]);
+  hash([PIPELINE, t.base, t.solution, t.testFiles, r.overlay, r.strip, r.env, r.services, r.prepare, r.tests, leftOutOf(t, r), readFileSync(at("config", "repos", r.dockerfile), "utf8")]);
 
 // Raise this when quality is measured or counted differently.
 const QUALITY = 1;
