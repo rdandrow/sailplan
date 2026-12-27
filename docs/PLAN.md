@@ -161,7 +161,9 @@ answer as wrong. A check now runs the starting code twice, as it does the real c
 is rejected if two runs disagree on any test: a flaky test and a run that broke look the
 same, and a test dropped silently would come back at the next check. That would rarely catch
 this one, so `leaveOut` in `config/repos/rd-blog.yaml` names it, and grading ignores it.
-Naming a test there sets aside only the tasks that have it.
+Naming a test there sets aside only the tasks that test its file, and `check` and `tasks`
+say when a name matches nothing. A test that disagreed in one check stays listed in the
+task's `check.json`, with a warning at each later check, until it's named.
 *Found:* all seven tasks pass again. PRs 110, 112 and 113 each lose that one guard test, no
 other test moved, and no test's two runs disagreed.
 

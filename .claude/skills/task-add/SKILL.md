@@ -29,6 +29,9 @@ helps one, and the results then measure the instruction, not the setups.
 4. **Check it, for free.** `npm run -s sailplan -- check --repo <repo> --task pr-<n>` runs
    the PR's tests without and with the real change, twice each. It must say OK, with at least
    one test that proves the change. A rejected task stays out; don't loosen the check.
+   If it's rejected because two runs disagreed on a test, or warns that one did in an
+   earlier check, read the logs in `work/logs/` before checking again (a new check
+   replaces them), and tell the owner: only they add a test to the repo's `leaveOut`.
 5. **Leave it a draft.** Keep `instruction: draft` in `task.yaml`. Only the owner sets
    it to `ready` after reading it (the plan's **Before the first paid run**, item 1).
    Changing an instruction later changes the task's hash, so its old results no longer

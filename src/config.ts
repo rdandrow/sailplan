@@ -124,6 +124,10 @@ const PIPELINE = 3;
 // showing it.
 export const leftOutOf = (t: Task, r: RepoConfig) => r.leaveOut.filter((n) => t.testFiles.includes(n.split("::")[0]!)).sort();
 
+// The repo's left-out tests whose file no task has in its tests: a mistyped path, which
+// would otherwise do nothing and say nothing.
+export const leftOutNowhere = (r: RepoConfig, tasks: Task[]) => r.leaveOut.filter((n) => !tasks.some((t) => t.testFiles.includes(n.split("::")[0]!)));
+
 // Everything a check depends on. If any of it changes, the check has to run again. Only
 // this task's left-out tests count: naming one more mustn't set aside the other tasks'
 // results, which were paid for.

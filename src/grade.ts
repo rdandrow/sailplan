@@ -155,7 +155,19 @@ export async function checkTests(task: Task, repo: RepoConfig, patch: Buffer, sa
       runs.push(await tests(p, `${task.repo}-${task.id}-${name}-${i}.log`));
     }
   }
-  return compare([runs[0]!, runs[1]!], [runs[2]!, runs[3]!], leftOutOf(task, repo));
+  const named = leftOutOf(task, repo);
+  const result = compare([runs[0]!, runs[1]!], [runs[2]!, runs[3]!], named);
+  // A mistyped test name, or a test this task's commit doesn't have yet.
+  for (const n of named.filter((n) => !result.leftOut.includes(n))) say(`note: leaveOut names a test that isn't among this task's tests, so nothing is left out for it: ${n}`);
+  return result;
+}
+
+// The tests that disagreed in an earlier check of this task and agree in this one. They
+// stay on record, since checking again until the runs agree doesn't make a test steady,
+// until leaveOut names them or the owner deletes the task's check.json.
+export function earlierUnstable(earlier: CheckResult | undefined, now: Pick<CheckResult, "unstable" | "leftOut">): string[] {
+  const seen = new Set([...(earlier?.unstable ?? []), ...(earlier?.unstableEarlier ?? [])]);
+  return [...seen].filter((n) => !now.unstable.includes(n) && !now.leftOut.includes(n)).sort();
 }
 
 // Free: runs the tests with and without the real change, and calls no model.

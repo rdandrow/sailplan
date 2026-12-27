@@ -119,8 +119,9 @@ affects a pick, and isn't tested for chance.
 - A test that fails now and then can fail a right answer. A check runs the starting code and
   the real change twice each, and rejects the task if the two runs disagree on any test. The
   owner then checks again, or names the test in the repo's config (`leaveOut`) so grading
-  ignores it. Two runs miss a test that fails rarely: `rd-blog` names one that did, and
-  another could still be there.
+  ignores it. A test that disagreed once and then passes is still graded: later checks keep
+  warning about it, and the owner decides. Two runs miss a test that fails rarely: `rd-blog`
+  names one that did, and another could still be there.
 - The models may have seen public repos like `rd-blog` in training.
 - `type` and `size` from a sentence are guesses from keywords. Flags override them.
 - All seven tasks added so far are bugfixes (going by their branch names), so the pilot

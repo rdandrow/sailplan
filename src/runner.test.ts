@@ -34,6 +34,7 @@ test("a task runs only once it is checked, unchanged since, and reviewed", () =>
   assert.equal(notReady(task, repo), null);
   const leavingOut = (...leaveOut: string[]) => config.checkInputs(task, { ...repo, leaveOut });
   assert.notEqual(leavingOut("tests/a.test.js::x"), good.inputs, "leaving a test out changes the grade, so the check runs again");
+  assert.deepEqual(config.leftOutNowhere({ ...repo, leaveOut: ["tests/a.test.js::x", "tests/A.test.js::x", "tests/other.test.js::y"] }, [task]), ["tests/A.test.js::x", "tests/other.test.js::y"], "a name whose file no task tests does nothing, so it's reported");
   assert.equal(leavingOut("tests/other.test.js::x"), good.inputs, "a test left out of another task's files changes nothing here, so results that were paid for stay");
   assert.equal(leavingOut("tests/a.test.js::x", "tests/a.test.js::y"), leavingOut("tests/a.test.js::y", "tests/other.test.js::x", "tests/a.test.js::x"), "the order doesn't matter");
   assert.match(notReady({ ...task, instruction: "draft" }, repo)!, /draft/);

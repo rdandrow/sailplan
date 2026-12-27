@@ -122,6 +122,9 @@ export type CheckResult = {
   unstable: string[];
   // This task's tests that the repo's leaveOut names. Not used for grading.
   leftOut: string[];
+  // Disagreed in an earlier check of this task and not in this one, and not left out. One
+  // check that agrees doesn't clear a test that fails rarely. Missing in older checks.
+  unstableEarlier?: string[];
   // Missing in checks made before quality was measured, and when the check failed.
   // before: the starting code's own issues. real: what the real change added.
   quality?: { before: Measurements; real: Quality };
