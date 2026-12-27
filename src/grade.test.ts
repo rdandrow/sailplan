@@ -96,6 +96,21 @@ test("a check rejects tests that can't tell a solution from nothing", () => {
   assert.match(compare([none, none], [graded({}, { applied: false }), same]).reason, /doesn't apply/);
 });
 
+test("a run that never got to its tests rejects the check, but says nothing about any test", () => {
+  const before = graded({ old: true, fixed: false });
+  const after = graded({ old: true, fixed: true });
+  const [unbuilt, unapplied] = [graded({}, { prepared: false }), graded({}, { prepared: false, applied: false })];
+  for (const [b, a, reason] of [
+    [[unbuilt, before], [after, after], /starting code doesn't build/], [[before, unbuilt], [after, after], /starting code doesn't build/],
+    [[before, before], [unbuilt, after], /real change doesn't build/], [[before, before], [after, unbuilt], /real change doesn't build/],
+    [[before, before], [unapplied, after], /doesn't apply/], [[before, before], [after, unapplied], /doesn't apply/],
+  ] as [[Graded, Graded], [Graded, Graded], RegExp][]) {
+    const c = compare(b, a);
+    assert.match(c.reason, reason);
+    assert.deepEqual([c.ok, c.unstable], [false, []], "or every later check would warn about all of them");
+  }
+});
+
 test("an attempt has to pass the proof and not break the guards", () => {
   const check = { inputs: "", ok: true, reason: "", failToPass: ["new"], passToPass: ["old"], unstable: ["flaky"], leftOut: [] };
   assert.deepEqual(score(check, graded({ new: true, old: true, flaky: false })), { passed: 2, total: 2, broke: [], reason: "all required tests pass" });

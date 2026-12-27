@@ -126,12 +126,14 @@ export async function agentPatch(box: Sandbox, repo: RepoConfig): Promise<Buffer
 export function compare(before: [Graded, Graded], [first, second]: [Graded, Graded], leaveOut: string[] = []): Omit<CheckResult, "inputs"> {
   const names = new Set([...first.results.keys(), ...second.results.keys()]);
   const passed = (g: Graded, n: string) => g.results.get(n) === true;
+  // A run that didn't get as far as its tests has no results, which isn't a disagreement.
+  const ran = [...before, first, second].every((g) => g.applied && g.prepared);
   const failToPass: string[] = [], passToPass: string[] = [], unstable: string[] = [], leftOut: string[] = [];
   for (const n of [...names].sort()) {
     const [a, b] = [passed(first, n), passed(second, n)];
     const [c, d] = [passed(before[0], n), passed(before[1], n)];
     if (leaveOut.includes(n)) leftOut.push(n);
-    else if (a !== b || (a && c !== d)) unstable.push(n);
+    else if (a !== b || (a && c !== d)) { if (ran) unstable.push(n); }
     else if (a) (c ? passToPass : failToPass).push(n);
   }
   const reason =
