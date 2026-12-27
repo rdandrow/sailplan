@@ -21,10 +21,12 @@
   `RuntimeException` whose message contains `could not be stored`.
 - When replacing an image, a failed upload must leave the current image in place.
 
-**Home page cache** (`CachesBlogData`)
+**Home page cache** (`BlogPostService::getLandingPageData()` and `getRecentPosts()`)
 
 - A scheduled post must appear in the cached lists (recent, featured, tags, authors) as
-  soon as its publish time arrives, not up to an hour later.
+  soon as its publish time arrives, not up to an hour later. A read right after that time
+  returns it, with no scheduled job or other trigger in between, and the same holds for
+  the next scheduled post.
 - With nothing scheduled sooner, values are still cached for the full hour. Unpublished
   drafts don't shorten it. A cache hit must not query `blog_posts`.
 
@@ -32,17 +34,17 @@
 
 - When an auto-saved draft is found, auto-save must not overwrite it until the user has
   restored or dismissed it. After that, auto-save runs as usual.
-- Keep the auto-saved draft until the post is really saved. Use the `onSuccess` callback
-  and clear the draft only if the page it receives has the component
+- Keep the auto-saved draft until the post is really saved. Use the `onSuccess` callback,
+  and clear the draft and stop auto-save only if the page it receives has the component
   `Admin/BlogPosts/Show`: a lost session redirects to `auth/Login`, which also counts as a
   success. After a rejected save, auto-save keeps running.
 
 **Edit page** (`Admin/BlogPosts/Edit.vue`)
 
 - Clear the auto-saved draft under the same condition as on the create page.
-- Saving with a new image goes through `router.post`, and field errors from it aren't
-  shown. Pass them to the form with `form.setError(errors)` so they appear.
+- Saving with a new image still goes through `router.post`. Field errors from it aren't
+  shown: pass them to the form with `form.setError(errors)` so they appear.
 - Switching from "file" back to "URL" drops the chosen file
   (`form.featured_image_file` becomes `null`).
 - The box `#featured_image_url` shows what is being typed even before it is a full URL.
-  It stays empty when the current image is an upload path.
+  It stays empty whenever the form's `featured_image` is a `/storage/...` path.

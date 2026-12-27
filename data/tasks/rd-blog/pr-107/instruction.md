@@ -14,6 +14,8 @@ the page read-only and move creation to a POST.
 - `recovery`: only on the first load after confirming. Send `recoveryCodes` and
   `continueUrl`, but not the secret or QR code. The next visit redirects.
 
+A prop that isn't sent is left out of the page's props altogether, not sent as `null`.
+
 Someone who has already confirmed 2FA is still redirected, as now.
 
 **Starting**: `POST /register/setup-two-factor`, named `register.setup-two-factor.start`,
@@ -25,12 +27,13 @@ for logged-in users.
 - 6 a minute for each user, counted separately from confirmation attempts.
 
 **Confirming**: a valid code now redirects to the setup page, which shows the recovery
-step. `continueUrl` is the page the user originally asked for, or else the `dashboard`
-route for admins and `home` for members.
+step. `continueUrl` is a full URL: the page the user originally asked for, or else the URL
+of the `dashboard` route for admins and of `home` for members.
 
 **Browser history**: Inertia keeps page props in the browser's history. Encrypt the history
-entries of the `scan` and `recovery` steps, and clear the history key on the visit after
-the recovery step, not on the recovery step itself.
+entries of the `scan` and `recovery` steps, and clear the history key on the next page the
+user visits after the recovery step, whichever page that is, not on the recovery step
+itself.
 
 **The Vue page**
 
@@ -40,7 +43,7 @@ the recovery step, not on the recovery step itself.
   still posts to `/two-factor-challenge/confirm` with the error bag
   `confirmTwoFactorAuthentication`.
 - `recovery` keeps its button `I've Saved My Recovery Codes`, which calls `router.visit`
-  with `continueUrl`, or with `/` if there is none.
+  with `continueUrl` (or `/` if there is none) as the only argument.
 
 **Test data**: `UserFactory::withTwoFactor()` should store a real secret and recovery
 codes, encrypted the way Fortify does. No other GET route may write to the database or

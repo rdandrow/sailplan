@@ -1,7 +1,8 @@
 # Handle posts that aren't live yet: drafts and scheduled posts
 
-A post is live when it is published and its publish time has come. Several places only
-look at `is_published`, so scheduled posts are treated as live.
+A post is live when it is published and its publish time has come. Scheduled posts are
+treated as live in several places: they can be liked and commented on, are missing from the
+Drafts page, and show as Published.
 
 **Server**
 
@@ -21,13 +22,18 @@ look at `is_published`, so scheduled posts are treated as live.
 The `#published_at` box is a `datetime-local` input, which has no time zone, but the
 server stores UTC.
 
-- Show the date in the user's local time, and send the picked time as a UTC timestamp like
-  `2026-07-15T19:00:00.000Z`, using the form's `transform`. Edit saves that upload an image
-  use `router.post` with form data and need the same conversion.
-- On the edit page, a date that wasn't touched is sent back exactly as it was received. A
-  cleared box sends `null`.
+- Show the date in the user's local time. The form's `published_at` holds the box's value:
+  local time as `YYYY-MM-DDTHH:mm`.
+- Send the picked time as a UTC timestamp in exactly the form `2026-07-15T19:00:00.000Z`.
+  Convert it with the form's `transform`, called in a statement of its own: don't chain the
+  submit call onto it.
+- An edit saved with an image upload still goes through `router.post` with form data, and
+  gets the same conversion.
+- On the edit page, if the form's `published_at` still has the value it had when the page
+  loaded, the date is sent back exactly as it was received. A cleared box sends `null`.
 - A value that isn't a real date (such as `12026-01-15T15:00`) is sent as it is, so the
-  server can reject it. Years before 1000 must work.
+  server can reject it. Years before 1000 must work, and keep a four-digit year in the
+  box, such as `0026-06-15T...`.
 - Show the server's `published_at` error on both pages.
 - On the edit page, if sending fails with an exception, the user can submit again.
 
