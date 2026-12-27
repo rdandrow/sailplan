@@ -165,6 +165,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   - A record carried from one check or run to the next: feed it a run that failed before it
     had results, and an entry that no longer applies, and read what later ones say. PR 6's
     audit found one failed build recorded as every test being flaky
+  - A task's instruction: run the starting code's own tests with the real change applied, and
+    grade the real change with one edit for each thing the instruction was made to say. PR 7's
+    audit found 22 visible tests broken where the PR said four
 - **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
   path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
 - **Report:** chat only. Posting it as a PR comment headed "Audit report" needs the

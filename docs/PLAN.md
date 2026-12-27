@@ -173,6 +173,9 @@ The owner does these **after step 6 and before calibration**. Nothing earlier ne
 
 1. **Review the five `instruction.md` files** in `data/tasks/rd-blog/`. Claude wrote them,
    and an unfair one would skew the results.
+   Each was checked against its PR's hidden tests on 2026-12-26, and reworded where a
+   reasonable solution would have failed a test or the text gave a cause away. The owner's
+   read of those changes is this item, and merging PR 7, which makes them, completes it.
 2. **Link a Console organization** on claude.ai: Settings > Billing > API credits > Link
    organization. This needs seven days on the plan. Only one can be linked, and changing it
    later means contacting support, so choose with care.
@@ -243,6 +246,9 @@ read anything before publishing it.
 - `rd-blog`'s `CLAUDE.md` tells every agent to use the kit's skills. The setups without the
   kit can't, so part of any gap could be that instruction misleading them, not the kit
   helping.
+- `rd-blog`'s `docs/ROADMAP.md`, which every agent can read, describes the bugs behind all
+  five ready tasks, sometimes with the fix. Every setup sees the same text, so it's fair
+  between them, but the tasks are easier than their instructions make them look.
 - The pilot covers only bugfixes, and only Claude models.
 
 ## Follow-ups
