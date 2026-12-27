@@ -21,7 +21,8 @@
   `RuntimeException` whose message contains `could not be stored`.
 - When replacing an image, a failed upload must leave the current image in place.
 
-**Home page cache** (`BlogPostService::getLandingPageData()` and `getRecentPosts()`)
+**Home page cache** (`CachesBlogData`, read through `BlogPostService::getLandingPageData()`
+and `getRecentPosts()`)
 
 - A scheduled post must appear in the cached lists (recent, featured, tags, authors) as
   soon as its publish time arrives, not up to an hour later. A read right after that time

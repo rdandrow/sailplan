@@ -198,7 +198,8 @@ the same $200. Check the page again before linking.
 Every ceiling below is the most the runs could use, not an estimate, and comes out of the
 monthly credit.
 
-Before any run with `--repeats` above 1, do the follow-up on repeats (**Follow-ups**, below).
+Before relying on `recommend` or `backtest` for runs with `--repeats` above 1, do the follow-up
+on repeats (**Follow-ups**, below). B's pilot ran with repeats before it, by the owner's decision.
 
 **A. Calibration.** PR 126 with Sonnet, Opus and Sonnet with the kit: 3 runs, **$30 at
 most**. It's the one ready task where all five quality checks apply.
@@ -217,6 +218,17 @@ knows them, which sets these runs aside. So A is run again.
 a $10 cap that is **$140 at most, including calibration**, so it fits in one month's credit
 if little else uses it. Otherwise, split it over two billing cycles. If A shows a lower cap
 is safe, lowering it means repeating A's three runs.
+
+*Found 2026-12-27, on the 5.5 models:* all 14 runs finished, none broke, and they cost $9.88
+together. Four failed. Two were PR 113, where `opus` and `sonnet-kit` broke the same test that
+the starting code already had, about the warning the blog cache logs. The review of that
+instruction had said that taking the name `CachesBlogData` out of its heading could lead
+there. The name is back, by the owner's decision. No kit skill was used in any of the four
+kit runs. Five tasks are not enough evidence to compare the setups.
+
+*Decided 2026-12-27:* the pilot on the 5.6 models runs with 5 tries of each task and setup, 70
+runs, on credit that expires that day. That is ahead of the follow-up on repeats, which is
+now due before `recommend` or `backtest` is relied on. `compare` already evens tries out.
 
 *The question:* do real PRs make fair tasks, and what does a run cost? Read every failure in
 `work/runs/` and decide whether the agent or the task was at fault.
@@ -263,7 +275,7 @@ read anything before publishing it.
 | **Second repo**: `qa-evidence-toolkit` | The pilot passes B's "go on" test | **Required for an answer about the kit.** Up to 19 candidate PRs, mostly features. First count how many are newer than the kit |
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
-| **Repeats in `recommend` and `backtest`** | Before any run uses `--repeats` above 1, and as soon as two setups have different numbers of finished tries on a task (a broken try run again does it) | They call a task solved when most tries pass, however many each setup had, so a setup with more tries is held to a different standard: with invented runs, a setup whose first try passed and second failed showed "helps" in `compare` and 0 solved in `backtest`. `compare` evens the tries out (`countedRuns` in `src/compare.ts`); make these two do the same, through the `claim-change` skill, then take the limit out of the README |
+| **Repeats in `recommend` and `backtest`** | Before `recommend` or `backtest` is relied on for runs with repeats, which B's pilot on the 5.6 models has, and as soon as two setups have different numbers of finished tries on a task (a broken try run again does it) | They call a task solved when most tries pass, however many each setup had, so a setup with more tries is held to a different standard: with invented runs, a setup whose first try passed and second failed showed "helps" in `compare` and 0 solved in `backtest`. `compare` evens the tries out (`countedRuns` in `src/compare.ts`); make these two do the same, through the `claim-change` skill, then take the limit out of the README |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |
