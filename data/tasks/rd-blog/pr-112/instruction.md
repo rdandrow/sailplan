@@ -52,5 +52,6 @@ server stores UTC.
 
 **Existing tests**
 
-Some check the old behavior, or use mocks and data that lack what this change needs. Update
-them to match, and don't work around them in the app's code.
+Some check the old behavior, or use mocks and data that lack what this change needs, and will
+fail once this is done. That's expected: leave them, and don't change the app's code to make
+them pass.

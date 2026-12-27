@@ -22,9 +22,10 @@ helps one, and the results then measure the instruction, not the setups.
    - nothing about how it was done, which files changed, or what was tested. No code
      from the fix, no "the bug was in X";
    - only what the PR's tests check. Leave out extras the PR also did;
-   - a line saying that some existing tests need updating, if the real change breaks any.
-     To find out, run the starting code's own tests with the real change applied: `check`
-     doesn't, because it puts the PR's tests in first.
+   - a line saying that some existing tests will fail and can be left, if the real change
+     breaks any. To find out, run the starting code's own tests with the real change applied:
+     `check` doesn't, because it puts the PR's tests in first. Don't ask for them to be
+     updated: that's never graded, and a run that hits its limits fails without being graded.
 
    `data/tasks/rd-blog/pr-126/instruction.md` is the model: numbered parts, each the
    behavior and the names the tests rely on. Keep `type`, `size` and `layer` in

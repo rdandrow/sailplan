@@ -49,4 +49,5 @@ itself.
 codes, encrypted the way Fortify does. No other GET route may write to the database or
 fail with a server error, apart from the existing view counting and last-active tracking.
 
-**Existing tests**: some check the old behavior. Update them to match this change.
+**Existing tests**: some check the old behavior and will fail once this is done. That's
+expected: leave them, and don't change the app's code to make them pass.
