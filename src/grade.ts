@@ -118,7 +118,8 @@ export async function agentPatch(box: Sandbox, repo: RepoConfig): Promise<Buffer
 }
 
 // Sorts the tests by what they did before and after the real change. Each state is run
-// twice, and the two runs must agree on every test: one that passes in only one of them
+// twice, and the two runs must agree on every test that would be graded (one the real
+// change doesn't pass never is): one that passes in only one of them
 // would fail good work now and then, and a run that broke (a service that wasn't up) would
 // look like many such tests. So any disagreement rejects the check, and the owner checks
 // again or names the test in the repo's leaveOut. Dropping it here instead wouldn't last: the

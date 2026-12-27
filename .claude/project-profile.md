@@ -21,7 +21,8 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
     (`RepoConfig`), and the plan file `plan` reads (its example, `docs/example-plan.yaml`,
     is its only doc; `plan` in `src/cli.ts` checks it). Bad config is refused with the
     file and the problem. Tests: `src/runner.test.ts` and `src/extras.test.ts` for
-    `setups.yaml`; none for the plan file or a repo file's fields
+    `setups.yaml`, `src/runner.test.ts` for a repo file's `leaveOut` and `quality`; none for
+    its other fields or the plan file
   - Files the tool writes and reads back: `data/tasks/<repo>/<id>/task.yaml` (`Task`) and
     `check.json` (`CheckResult`), and `data/runs.jsonl` (`RunRecord`, one JSON object a
     line, only ever added to; a run is added once graded and again with its quality, and
@@ -161,6 +162,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
     appears (the agent's, the grader's, the quality checks'), not only part way through its
     work, and look for any loop or wait that has no stop check. PR 5's audit found a run
     lost when the grader's sandbox was still waiting for its database
+  - A record carried from one check or run to the next: feed it a run that failed before it
+    had results, and an entry that no longer applies, and read what later ones say. PR 6's
+    audit found one failed build recorded as every test being flaky
 - **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
   path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
 - **Report:** chat only. Posting it as a PR comment headed "Audit report" needs the
