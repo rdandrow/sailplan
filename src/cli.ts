@@ -5,9 +5,9 @@ import { parse } from "yaml";
 import { backtest } from "./backtest.ts";
 import { guessTraits } from "./classify.ts";
 import { compareSetups, countedRuns, differences, loadedNote, type Comparison } from "./compare.ts";
-import { leftOutNowhere, loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, qualityInputs, saveCheck, saveTask, taskDir, taskHash, UserError } from "./config.ts";
+import { leftOutNowhere, loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, qualityInputs, saveTask, taskDir, taskHash, UserError } from "./config.ts";
 import { lastFiled, pluginNote, repoFilesProblem, resultState, unavailable } from "./extras.ts";
-import { checkTask, earlierUnstable } from "./grade.ts";
+import { checkTask, recordCheck } from "./grade.ts";
 import { draftInstruction, mine } from "./mine.ts";
 import { summarizeQuality, unmeasured } from "./quality.ts";
 import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
@@ -239,13 +239,11 @@ const commands: Record<string, () => Promise<void> | void> = {
     for (const id of ids) {
       const task = loadTask(repo.name, id);
       say(`${id}: ${task.title}\n  building its image (slow the first time)`);
-      const earlier = loadCheck(task);
       const r = await checkTask(await buildImage(task, repo, config.claudeCodeVersion), task, repo, (s) => say(`  ${s}`));
-      r.unstableEarlier = earlierUnstable(earlier, r);
-      saveCheck(task, r);
+      const warning = recordCheck(task, r);
       if (!r.ok) bad++;
       say(`  ${r.ok ? "OK" : `REJECTED: ${r.reason}`} (${r.failToPass.length} tests prove the change, ${r.passToPass.length} guard what worked, ${r.unstable.length} unstable, ${r.leftOut.length} left out)`);
-      if (r.unstableEarlier.length) say(`  Warning: ${r.unstableEarlier.length} of its tests disagreed in an earlier check and are still graded (${r.unstableEarlier.slice(0, 3).join(", ")}${r.unstableEarlier.length > 3 ? ", ..." : ""}). Name in the repo's leaveOut any that fails on code that's right. check.json lists them.`);
+      if (warning) say(`  ${warning}`);
       if (r.quality) {
         showQuality(r.quality);
         if (unmeasured(r.quality).length) { bad++; say("  Not ready: a quality check couldn't be measured. Its log is in work/logs/."); }

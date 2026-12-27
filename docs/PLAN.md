@@ -163,7 +163,8 @@ same, and a test dropped silently would come back at the next check. That would 
 this one, so `leaveOut` in `config/repos/rd-blog.yaml` names it, and grading ignores it.
 Naming a test there sets aside only the tasks that test its file, and `check` and `tasks`
 say when a name matches nothing. A test that disagreed in one check stays listed in the
-task's `check.json`, with a warning at each later check, until it's named.
+task's `check.json`, with a warning at each later
+check that grades it, until it's named or the owner deletes that file.
 *Found:* all seven tasks pass again. PRs 110, 112 and 113 each lose that one guard test, no
 other test moved, and no test's two runs disagreed.
 

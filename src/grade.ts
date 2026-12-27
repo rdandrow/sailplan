@@ -1,4 +1,4 @@
-import { checkInputs, leftOutOf, qualityInputs } from "./config.ts";
+import { checkInputs, leftOutOf, loadCheck, qualityInputs, saveCheck } from "./config.ts";
 import { matchesAny } from "./classify.ts";
 import { run } from "./exec.ts";
 import { parseJunit } from "./junit.ts";
@@ -170,6 +170,16 @@ export async function checkTests(task: Task, repo: RepoConfig, patch: Buffer, sa
 export function earlierUnstable(earlier: CheckResult | undefined, now: Pick<CheckResult, "unstable" | "leftOut">): string[] {
   const seen = new Set([...(earlier?.unstable ?? []), ...(earlier?.unstableEarlier ?? [])]);
   return [...seen].filter((n) => !now.unstable.includes(n) && !now.leftOut.includes(n)).sort();
+}
+
+// Saves a check, with the tests that disagreed in earlier ones. Returns a warning about those
+// that it still grades, or "".
+export function recordCheck(task: Task, now: CheckResult): string {
+  const unstableEarlier = earlierUnstable(loadCheck(task), now);
+  saveCheck(task, { ...now, unstableEarlier });
+  const graded = unstableEarlier.filter((n) => now.failToPass.includes(n) || now.passToPass.includes(n));
+  if (graded.length === 0) return "";
+  return `Warning: ${graded.length} of its graded tests disagreed in an earlier check (${graded.slice(0, 3).join(", ")}${graded.length > 3 ? ", ..." : ""}). Name in the repo's leaveOut any that fails on code that's right. If a broken run caused it, delete the task's check.json and check again. Until then, check.json lists them.`;
 }
 
 // Free: runs the tests with and without the real change, and calls no model.

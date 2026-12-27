@@ -17,7 +17,7 @@ const { record, repo: baseRepo, setups, task } = await import("./fixtures.ts");
 const config = await import("./config.ts");
 const { mine } = await import("./mine.ts");
 const { exportCommit, overlayTar } = await import("./sandbox.ts");
-const { existingTests, solutionPatch } = await import("./grade.ts");
+const { existingTests, recordCheck, solutionPatch } = await import("./grade.ts");
 const { notReady, pending, runAll, worstCase } = await import("./runner.ts");
 
 const repo = { ...baseRepo, path: join(root, "app") };
@@ -175,6 +175,20 @@ test("an exported commit has every file, and leaves the repo alone", async () =>
   const names = execFileSync("tar", ["-t"], { input: await overlayTar({ ...repo, overlay: ["tests", "missing.xml"] }, "HEAD") }).toString();
   assert.match(names, /tests\/a\.test\.js/);
   assert.doesNotMatch(names, /\._|missing/);
+});
+
+test("a check is saved with the tests that disagreed before, and warns only about those still graded", () => {
+  const t = { ...task, id: "pr-recorded" };
+  config.saveTask(t, "Do it\n");
+  const check = (unstable: string[], passToPass: string[]) => ({ inputs: "", ok: unstable.length === 0, reason: "", failToPass: ["new"], passToPass, unstable, leftOut: [] });
+  assert.equal(recordCheck(t, check(["flaky", "gone"], [])), "", "one that disagrees now is in the rejection");
+  assert.deepEqual(config.loadCheck(t)!.unstableEarlier, []);
+  // gone now fails every time, or its file isn't tested any more.
+  assert.match(recordCheck(t, check([], ["flaky", "old"])), /^Warning: 1 of its graded tests disagreed in an earlier check \(flaky\)\..*leaveOut.*delete the task's check\.json/);
+  assert.deepEqual(config.loadCheck(t)!.unstableEarlier, ["flaky", "gone"], "both stay on record");
+  assert.equal(recordCheck(t, check([], ["old"])), "", "neither is graded");
+  assert.match(recordCheck(t, check([], ["flaky", "gone", "old"])), /^Warning: 2 of .*\(flaky, gone\)/, "graded again, so it warns again");
+  rmSync(config.taskDir(t.repo, t.id), { recursive: true });
 });
 
 test("bad config is refused with the file and the problem", () => {
