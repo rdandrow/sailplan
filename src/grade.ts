@@ -1,4 +1,4 @@
-import { checkInputs, qualityInputs } from "./config.ts";
+import { checkInputs, leftOutOf, loadCheck, qualityInputs, saveCheck } from "./config.ts";
 import { matchesAny } from "./classify.ts";
 import { run } from "./exec.ts";
 import { parseJunit } from "./junit.ts";
@@ -117,38 +117,78 @@ export async function agentPatch(box: Sandbox, repo: RepoConfig): Promise<Buffer
   return box.must(`git add -A && git diff --cached ${DIFF.join(" ")} "$(git rev-list --max-parents=0 HEAD | tail -1)" -- ${paths}`);
 }
 
-// Sorts the tests by what they did before and after the real change.
-export function compare(before: Graded, first: Graded, second: Graded): Omit<CheckResult, "inputs"> {
+// Sorts the tests by what they did before and after the real change. Each state is run
+// twice, and the two runs must agree on every test that would be graded (one the real
+// change doesn't pass never is): one that passes in only one of them
+// would fail good work now and then, and a run that broke (a service that wasn't up) would
+// look like many such tests. So any disagreement rejects the check, and the owner checks
+// again or names the test in the repo's leaveOut. Dropping it here instead wouldn't last: the
+// next check would probably put it back. leaveOut: this task's tests that grading ignores.
+export function compare(before: [Graded, Graded], [first, second]: [Graded, Graded], leaveOut: string[] = []): Omit<CheckResult, "inputs"> {
   const names = new Set([...first.results.keys(), ...second.results.keys()]);
-  const stable: string[] = [], unstable: string[] = [];
-  for (const n of names) {
-    const [a, b] = [first.results.get(n) ?? false, second.results.get(n) ?? false];
-    if (a && b) stable.push(n);
-    else if (a || b) unstable.push(n);
+  const passed = (g: Graded, n: string) => g.results.get(n) === true;
+  // A run that didn't get as far as its tests has no results, which isn't a disagreement. It
+  // rejects the check by itself, and the other state's two runs can still disagree.
+  const ran = (...runs: Graded[]) => runs.every((g) => g.applied && g.prepared);
+  const [ranBefore, ranAfter] = [ran(...before), ran(first, second)];
+  const failToPass: string[] = [], passToPass: string[] = [], unstable: string[] = [], leftOut: string[] = [];
+  for (const n of [...names].sort()) {
+    const [a, b] = [passed(first, n), passed(second, n)];
+    const [c, d] = [passed(before[0], n), passed(before[1], n)];
+    if (leaveOut.includes(n)) leftOut.push(n);
+    else if ((ranAfter && a !== b) || (ranBefore && (a || b) && c !== d)) unstable.push(n);
+    else if (a && b && c === d) (c ? passToPass : failToPass).push(n);
   }
-  const passedBefore = (n: string) => before.results.get(n) === true;
-  const failToPass = stable.filter((n) => !passedBefore(n)).sort();
-  const passToPass = stable.filter(passedBefore).sort();
   const reason =
-    !before.prepared ? "the starting code doesn't build, so this environment doesn't suit it"
+    !before[0].prepared || !before[1].prepared ? "the starting code doesn't build, so this environment doesn't suit it"
     : !first.applied || !second.applied ? "the real change doesn't apply"
     : !first.prepared || !second.prepared ? "the real change doesn't build here"
-    : stable.length === 0 ? "none of its tests pass here, even with the real change"
+    : unstable.length > 0 ? `${unstable.length} of its tests passed in one run and not the other (${unstable.slice(0, 3).join(", ")}${unstable.length > 3 ? ", ..." : ""}): check it again, and name in the repo's leaveOut any test that does this on code that's right`
+    : failToPass.length + passToPass.length === 0 ? "none of its tests pass here, even with the real change"
     : failToPass.length === 0 ? "every test already passes without the change, so they can't tell a solution from nothing"
     : "";
-  return { ok: reason === "", reason, failToPass, passToPass, unstable: unstable.sort() };
+  return { ok: reason === "", reason, failToPass, passToPass, unstable, leftOut };
+}
+
+// A check's test runs: the starting code twice, then the real change twice. tests: grade,
+// or a stand-in for it in the unit tests.
+export async function checkTests(task: Task, repo: RepoConfig, patch: Buffer, say: (s: string) => void, tests: (patch: Buffer | null, logName: string) => Promise<Graded>): Promise<Omit<CheckResult, "inputs">> {
+  const runs: Graded[] = [];
+  for (const [what, name, p] of [["without the change", "before", null], ["with the real change", "after", patch]] as const) {
+    for (const i of [1, 2]) {
+      say(`tests ${what} (${i} of 2)`);
+      runs.push(await tests(p, `${task.repo}-${task.id}-${name}-${i}.log`));
+    }
+  }
+  const named = leftOutOf(task, repo);
+  const result = compare([runs[0]!, runs[1]!], [runs[2]!, runs[3]!], named);
+  // A mistyped test name, or a test this task's commit doesn't have yet.
+  for (const n of named.filter((n) => !result.leftOut.includes(n))) say(`note: leaveOut names a test that isn't among this task's tests, so nothing is left out for it: ${n}`);
+  return result;
+}
+
+// The tests that disagreed in an earlier check of this task and agree in this one. They
+// stay on record, since checking again until the runs agree doesn't make a test steady,
+// until leaveOut names them or the owner deletes the task's check.json.
+export function earlierUnstable(earlier: CheckResult | undefined, now: Pick<CheckResult, "unstable" | "leftOut">): string[] {
+  const seen = new Set([...(earlier?.unstable ?? []), ...(earlier?.unstableEarlier ?? [])]);
+  return [...seen].filter((n) => !now.unstable.includes(n) && !now.leftOut.includes(n)).sort();
+}
+
+// Saves a check, with the tests that disagreed in earlier ones. Returns a warning about those
+// that it still grades, or "".
+export function recordCheck(task: Task, now: CheckResult): string {
+  const unstableEarlier = earlierUnstable(loadCheck(task), now);
+  saveCheck(task, { ...now, unstableEarlier });
+  const graded = unstableEarlier.filter((n) => now.failToPass.includes(n) || now.passToPass.includes(n));
+  if (graded.length === 0) return "";
+  return `Warning: ${graded.length} of its graded tests disagreed in an earlier check (${graded.slice(0, 3).join(", ")}${graded.length > 3 ? ", ..." : ""}). Name in the repo's leaveOut any that fails on code that's right. If a broken run caused it, delete the task's check.json and check again. Until then, check.json lists them.`;
 }
 
 // Free: runs the tests with and without the real change, and calls no model.
 export async function checkTask(image: string, task: Task, repo: RepoConfig, say: (s: string) => void): Promise<CheckResult> {
   const patch = await solutionPatch(task, repo);
-  say("tests without the change");
-  const before = await grade(image, task, repo, null, `${task.repo}-${task.id}-before.log`);
-  say("tests with the real change (1 of 2)");
-  const first = await grade(image, task, repo, patch, `${task.repo}-${task.id}-after-1.log`);
-  say("tests with the real change (2 of 2)");
-  const second = await grade(image, task, repo, patch, `${task.repo}-${task.id}-after-2.log`);
-  const result = { inputs: checkInputs(task, repo), ...compare(before, first, second) };
+  const result = { inputs: checkInputs(task, repo), ...(await checkTests(task, repo, patch, say, (p, logName) => grade(image, task, repo, p, logName))) };
   if (!result.ok) return result;
   say("quality checks without the change");
   const issues = await measureTree(image, repo, null, `${task.repo}-${task.id}-quality-before.log`);

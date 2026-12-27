@@ -27,7 +27,7 @@ export const repo: RepoConfig = {
   name: "app", path: "/nowhere", branch: "main", dockerfile: "app.Dockerfile", overlay: ["tests"], strip: [".claude"],
   lockfiles: ["package-lock.json"], sourceMatch: ["src/**"], backendMatch: ["src/api/**"], frontendMatch: ["src/ui/**"],
   env: {}, services: [], prepare: [], tests: [{ match: "tests/**/*.test.js", command: "run {junit} {files}" }],
-  quality: { settings: [], checks: [] },
+  leaveOut: [], quality: { settings: [], checks: [] },
 };
 
 export const setups: SetupsConfig = {

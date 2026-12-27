@@ -5,16 +5,16 @@ import { parse } from "yaml";
 import { backtest } from "./backtest.ts";
 import { guessTraits } from "./classify.ts";
 import { compareSetups, countedRuns, differences, loadedNote, type Comparison } from "./compare.ts";
-import { loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, qualityInputs, saveCheck, saveTask, taskDir, taskHash, UserError } from "./config.ts";
+import { leftOutNowhere, loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, qualityInputs, saveTask, taskDir, taskHash, UserError } from "./config.ts";
 import { lastFiled, pluginNote, repoFilesProblem, resultState, unavailable } from "./extras.ts";
-import { checkTask } from "./grade.ts";
+import { checkTask, recordCheck } from "./grade.ts";
 import { draftInstruction, mine } from "./mine.ts";
 import { summarizeQuality, unmeasured } from "./quality.ts";
 import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
 import { notReady, pending, requireKey, runAll, worstCase } from "./runner.ts";
 import { buildImage, closeAll, onCtrlC, stop, stopping } from "./sandbox.ts";
 import { simulate } from "./simulate.ts";
-import { LAYERS, SIZES, TYPES, QUALITY_TOOLS, type CheckResult, type Quality, type RunRecord, type Setup, type Traits } from "./types.ts";
+import { LAYERS, SIZES, TYPES, QUALITY_TOOLS, type CheckResult, type Quality, type RepoConfig, type RunRecord, type Setup, type Traits } from "./types.ts";
 
 const HELP = `sailplan: which agent setup should do this task?
 
@@ -111,6 +111,10 @@ function evidence(repoName?: string): { cells: Cell[]; runs: RunRecord[]; stale:
   // The free pipeline check isn't an agent, so it's never a candidate.
   const real = kept.filter((r) => config.setups.find((s) => s.name === r.setup)!.agent !== "command");
   return { cells: toCells(real), runs: real, stale: runs.length - kept.length, errors: real.filter((r) => r.outcome === "error").length, unchecked: last.size };
+}
+
+function unusedLeaveOut(repo: RepoConfig): void {
+  for (const n of leftOutNowhere(repo, loadTasks(repo.name))) say(`Warning: leaveOut names a test in a file that no task tests, so it does nothing: ${n}`);
 }
 
 function noteUnchecked(n: number): void {
@@ -231,13 +235,15 @@ const commands: Record<string, () => Promise<void> | void> = {
     const ids = flags.task ?? loadTasks(repo.name).map((t) => t.id);
     if (ids.length === 0) throw new UserError("No tasks yet. Use add first.");
     let bad = 0;
+    unusedLeaveOut(repo);
     for (const id of ids) {
       const task = loadTask(repo.name, id);
       say(`${id}: ${task.title}\n  building its image (slow the first time)`);
       const r = await checkTask(await buildImage(task, repo, config.claudeCodeVersion), task, repo, (s) => say(`  ${s}`));
-      saveCheck(task, r);
+      const warning = recordCheck(task, r);
       if (!r.ok) bad++;
-      say(`  ${r.ok ? "OK" : `REJECTED: ${r.reason}`} (${r.failToPass.length} tests prove the change, ${r.passToPass.length} guard what worked, ${r.unstable.length} unstable)`);
+      say(`  ${r.ok ? "OK" : `REJECTED: ${r.reason}`} (${r.failToPass.length} tests prove the change, ${r.passToPass.length} guard what worked, ${r.unstable.length} unstable, ${r.leftOut.length} left out)`);
+      if (warning) say(`  ${warning}`);
       if (r.quality) {
         showQuality(r.quality);
         if (unmeasured(r.quality).length) { bad++; say("  Not ready: a quality check couldn't be measured. Its log is in work/logs/."); }
@@ -250,6 +256,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     const repo = loadRepo(need("repo"));
     const tasks = loadTasks(repo.name);
     if (tasks.length === 0) return say("No tasks yet. Use mine, then add.");
+    unusedLeaveOut(repo);
     table([["task", "type", "size", "layer", "tests", "status", "title"], ...tasks.map((t) => {
       const c = loadCheck(t);
       return [t.id, t.type, t.size, t.layer, c ? String(c.failToPass.length + c.passToPass.length) : "-", notReady(t, repo) ?? "ready", t.title.slice(0, 60)];

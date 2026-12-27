@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ const { record, repo: baseRepo, setups, task } = await import("./fixtures.ts");
 const config = await import("./config.ts");
 const { mine } = await import("./mine.ts");
 const { exportCommit, overlayTar } = await import("./sandbox.ts");
-const { existingTests, solutionPatch } = await import("./grade.ts");
+const { existingTests, recordCheck, solutionPatch } = await import("./grade.ts");
 const { notReady, pending, runAll, worstCase } = await import("./runner.ts");
 
 const repo = { ...baseRepo, path: join(root, "app") };
@@ -29,9 +29,14 @@ const quality = (inputs: string) => ({ inputs, checks: {}, silenced: 0, settings
 
 test("a task runs only once it is checked, unchanged since, and reviewed", () => {
   assert.match(notReady(task, repo)!, /hasn't been checked/);
-  const good = { inputs: config.checkInputs(task, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [], quality: { before: {}, real: quality(config.qualityInputs(task, repo)) } };
+  const good = { inputs: config.checkInputs(task, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [], leftOut: [], quality: { before: {}, real: quality(config.qualityInputs(task, repo)) } };
   config.saveCheck(task, good);
   assert.equal(notReady(task, repo), null);
+  const leavingOut = (...leaveOut: string[]) => config.checkInputs(task, { ...repo, leaveOut });
+  assert.notEqual(leavingOut("tests/a.test.js::x"), good.inputs, "leaving a test out changes the grade, so the check runs again");
+  assert.deepEqual(config.leftOutNowhere({ ...repo, leaveOut: ["tests/a.test.js::x", "tests/A.test.js::x", "tests/other.test.js::y"] }, [task]), ["tests/A.test.js::x", "tests/other.test.js::y"], "a name whose file no task tests does nothing, so it's reported");
+  assert.equal(leavingOut("tests/other.test.js::x"), good.inputs, "a test left out of another task's files changes nothing here, so results that were paid for stay");
+  assert.equal(leavingOut("tests/a.test.js::x", "tests/a.test.js::y"), leavingOut("tests/a.test.js::y", "tests/other.test.js::x", "tests/a.test.js::x"), "the order doesn't matter");
   assert.match(notReady({ ...task, instruction: "draft" }, repo)!, /draft/);
   assert.match(notReady(task, { ...repo, prepare: ["make"] })!, /changed since/);
   const { quality: _, ...old } = good;
@@ -172,6 +177,31 @@ test("an exported commit has every file, and leaves the repo alone", async () =>
   assert.doesNotMatch(names, /\._|missing/);
 });
 
+test("a check is saved with the tests that disagreed before, and warns only about those still graded", () => {
+  const t = { ...task, id: "pr-recorded" };
+  config.saveTask(t, "Do it\n");
+  const check = (unstable: string[], passToPass: string[]) => ({ inputs: "", ok: unstable.length === 0, reason: "", failToPass: ["new"], passToPass, unstable, leftOut: [] });
+  assert.equal(recordCheck(t, check(["flaky", "gone"], [])), "", "one that disagrees now is in the rejection");
+  assert.deepEqual(config.loadCheck(t)!.unstableEarlier, []);
+  // gone now fails every time, or its file isn't tested any more.
+  assert.match(recordCheck(t, check([], ["flaky", "old"])), /^Warning: 1 of its graded tests disagreed in an earlier check \(flaky\)\..*leaveOut.*delete the task's check\.json/);
+  assert.deepEqual(config.loadCheck(t)!.unstableEarlier, ["flaky", "gone"], "both stay on record");
+  assert.equal(recordCheck(t, check([], ["old"])), "", "neither is graded");
+  assert.match(recordCheck(t, check([], ["flaky", "gone", "old"])), /^Warning: 2 of .*\(flaky, gone\)/, "graded again, so it warns again");
+  assert.match(recordCheck(t, { ...check([], []), failToPass: ["flaky"] }), /^Warning: 1 of .*\(flaky\)/, "a test that proves the change counts too");
+  rmSync(config.taskDir(t.repo, t.id), { recursive: true });
+});
+
+test("check and tasks say when a left-out name is in a file that no task tests", () => {
+  put("config/setups.yaml", JSON.stringify(setups));
+  put("config/repos/app.yaml", JSON.stringify({ ...repo, leaveOut: ["tests/mistyped.test.js::x"] }));
+  // check stops at the unknown task, before it needs Docker.
+  for (const args of [["tasks"], ["check", "--task", "pr-none"]]) {
+    const r = spawnSync(process.execPath, [join(import.meta.dirname, "cli.ts"), ...args, "--repo", "app"], { encoding: "utf8", env: { ...process.env, SAILPLAN_ROOT: root } });
+    assert.match(r.stdout, /Warning: leaveOut names a test in a file that no task tests, so it does nothing: tests\/mistyped\.test\.js::x/, args[0] + r.stderr);
+  }
+});
+
 test("bad config is refused with the file and the problem", () => {
   const write = (extra: string) => put("config/setups.yaml", `claudeCodeVersion: "1.2.3"\ndefault: a\nperRunCapUsd: 5\ntimeoutMinutes: 1\nmarginPoints: 10\nminTasks: 8\nsetups:\n  - { name: a, agent: claude-code, model: m, enabled: true }\n${extra}`);
   write("");
@@ -182,9 +212,17 @@ test("bad config is refused with the file and the problem", () => {
   assert.throws(() => config.loadSetups(), /b: needs agent/);
   assert.throws(() => config.loadRepo("../x"), /isn't a valid repo name/);
 
-  const repoFile = (extra: string) => put("config/repos/app.yaml", `name: app\npath: app\nbranch: main\ndockerfile: app.Dockerfile\n${["overlay", "strip", "lockfiles", "sourceMatch", "backendMatch", "frontendMatch", "services", "prepare", "tests"].map((k) => `${k}: []`).join("\n")}\n${extra}`);
+  const repoFile = (extra: string) => put("config/repos/app.yaml", `name: app\npath: app\nbranch: main\ndockerfile: app.Dockerfile\n${["overlay", "strip", "lockfiles", "sourceMatch", "backendMatch", "frontendMatch", "services", "prepare", "tests"].filter((k) => !extra.startsWith(`${k}:`)).map((k) => `${k}: []`).join("\n")}\n${extra}`);
   repoFile("");
   assert.deepEqual(config.loadRepo("app").quality, { settings: [], checks: [] });
+  assert.deepEqual(config.loadRepo("app").leaveOut, []);
+  const leaveOut = (name: string) => repoFile(`tests: [{ match: "tests/**/*.php", command: x }]\nleaveOut: ['${name}']\n`);
+  leaveOut("tests/a.php::it works");
+  assert.deepEqual(config.loadRepo("app").leaveOut, ["tests/a.php::it works"]);
+  for (const name of ["it works", "tests/a.php", "tests.a.Suite::it works", "src/a.php::it works"]) {
+    leaveOut(name);
+    assert.throws(() => config.loadRepo("app"), /leaveOut: ".*" must be file::test, with a file that one of the tests' patterns matches/, name);
+  }
   const checks = (...c: string[]) => repoFile(`quality: { settings: [pint.json], checks: [${c.join(", ")}] }\n`);
   checks("{ tool: pint, needs: a, command: x }");
   assert.equal(config.loadRepo("app").quality.checks.length, 1);
@@ -196,6 +234,10 @@ test("bad config is refused with the file and the problem", () => {
   assert.throws(() => config.loadRepo("app"), /pint needs a command/);
   checks("{ tool: pint, needs: a, command: x }", "{ tool: pint, needs: a, command: y }");
   assert.throws(() => config.loadRepo("app"), /lists a tool twice/);
+  repoFile("leaveOut: a test\n");
+  assert.throws(() => config.loadRepo("app"), /leaveOut must list test names/);
+  repoFile("leaveOut: ['']\n");
+  assert.throws(() => config.loadRepo("app"), /leaveOut must list test names/);
   repoFile("quality: { settings: [../x], checks: [] }\n");
   assert.throws(() => config.loadRepo("app"), /quality.settings must list plain paths/);
 });

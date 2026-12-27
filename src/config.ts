@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parse, stringify } from "yaml";
+import { matchesAny } from "./classify.ts";
 import { LAYERS, QUALITY_TOOLS, SIZES, TYPES, type CheckResult, type RepoConfig, type RunRecord, type Setup, type SetupsConfig, type Task } from "./types.ts";
 
 // SAILPLAN_ROOT lets tests point at a throwaway project.
@@ -87,6 +88,12 @@ export function loadRepo(name: string): RepoConfig {
     need(Array.isArray(c[key]), path, `${key} must be a list`);
   }
   for (const p of [...c.overlay, ...c.strip]) need(plainPath(p), path, `"${p}" must be a plain path inside the repo`);
+  const leaveOut = c.leaveOut ?? [];
+  need(Array.isArray(leaveOut) && leaveOut.every((n) => typeof n === "string" && n !== ""), path, "leaveOut must list test names");
+  // leftOutOf finds a task's left-out tests by their file, so a name without one would do nothing.
+  for (const n of leaveOut) {
+    need(n.includes("::") && c.tests.some((t) => matchesAny(n.split("::")[0]!, [t.match])), path, `leaveOut: "${n}" must be file::test, with a file that one of the tests' patterns matches`);
+  }
   const q = c.quality ?? { settings: [], checks: [] };
   need(Array.isArray(q.settings) && q.settings.every(plainPath), path, "quality.settings must list plain paths inside the repo");
   need(Array.isArray(q.checks), path, "quality.checks must be a list");
@@ -95,7 +102,7 @@ export function loadRepo(name: string): RepoConfig {
     need(plainPath(k.needs) && typeof k.command === "string" && k.command !== "", path, `quality.checks: ${k.tool} needs a command, and a plain path in needs`);
   }
   need(new Set(q.checks.map((k) => k.tool)).size === q.checks.length, path, "quality.checks lists a tool twice");
-  return { ...c, quality: q, env: c.env ?? {}, path: resolve(ROOT, c.path) };
+  return { ...c, leaveOut, quality: q, env: c.env ?? {}, path: resolve(ROOT, c.path) };
 }
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 12);
@@ -110,11 +117,22 @@ export const setupHash = (s: Setup, c: SetupsConfig, instructions = instructions
 
 // Raise this when the way tasks are built or graded changes: old checks and results then
 // no longer count.
-const PIPELINE = 2;
+const PIPELINE = 3;
 
-// Everything a check depends on. If any of it changes, the check has to run again.
+// The repo's left-out tests that are in this task's test files. A name is file::test.
+// Grading and the check's hash both use this, so a test is never left out without the hash
+// showing it.
+export const leftOutOf = (t: Task, r: RepoConfig) => r.leaveOut.filter((n) => t.testFiles.includes(n.split("::")[0]!)).sort();
+
+// The repo's left-out tests whose file no task has in its tests: a mistyped path, which
+// would otherwise do nothing and say nothing.
+export const leftOutNowhere = (r: RepoConfig, tasks: Task[]) => r.leaveOut.filter((n) => !tasks.some((t) => t.testFiles.includes(n.split("::")[0]!)));
+
+// Everything a check depends on. If any of it changes, the check has to run again. Only
+// this task's left-out tests count: naming one more mustn't set aside the other tasks'
+// results, which were paid for.
 export const checkInputs = (t: Task, r: RepoConfig) =>
-  hash([PIPELINE, t.base, t.solution, t.testFiles, r.overlay, r.strip, r.env, r.services, r.prepare, r.tests, readFileSync(at("config", "repos", r.dockerfile), "utf8")]);
+  hash([PIPELINE, t.base, t.solution, t.testFiles, r.overlay, r.strip, r.env, r.services, r.prepare, r.tests, leftOutOf(t, r), readFileSync(at("config", "repos", r.dockerfile), "utf8")]);
 
 // Raise this when quality is measured or counted differently.
 const QUALITY = 1;
