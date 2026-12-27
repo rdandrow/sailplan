@@ -48,3 +48,8 @@
   (`form.featured_image_file` becomes `null`).
 - The box `#featured_image_url` shows what is being typed even before it is a full URL.
   It stays empty whenever the form's `featured_image` is a `/storage/...` path.
+
+**Existing tests**
+
+Some check the old behavior, or use mocks and data that lack what this change needs. Update
+them to match, and don't work around them in the app's code.

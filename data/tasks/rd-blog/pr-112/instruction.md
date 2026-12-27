@@ -49,3 +49,8 @@ server stores UTC.
 - Edit page: for someone else's post, the subtitle is `You are editing a post by <name>`.
 - Public post page: when `can.update` is true, show a `Link` reading `Edit post` to
   `/admin/blog-posts/<id>/edit`.
+
+**Existing tests**
+
+Some check the old behavior, or use mocks and data that lack what this change needs. Update
+them to match, and don't work around them in the app's code.
