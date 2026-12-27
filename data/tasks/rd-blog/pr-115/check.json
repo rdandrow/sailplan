@@ -1,5 +1,5 @@
 {
-  "inputs": "22feeee59fdf",
+  "inputs": "7c621d008b83",
   "ok": true,
   "reason": "",
   "failToPass": [
@@ -233,6 +233,7 @@
     "tests/frontend/pages/AuthorProfile.test.ts::AuthorProfile Page > styling and layout > should use line-clamp for excerpt truncation"
   ],
   "unstable": [],
+  "leftOut": [],
   "quality": {
     "before": {
       "pint": {
@@ -249,7 +250,7 @@
       }
     },
     "real": {
-      "inputs": "166388506d06",
+      "inputs": "6d52d71305fc",
       "checks": {
         "pint": {
           "added": 0,

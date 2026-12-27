@@ -27,7 +27,7 @@ helps one, and the results then measure the instruction, not the setups.
    behavior and the names the tests rely on. Keep `type`, `size` and `layer` in
    `task.yaml` as `add` guessed them unless they're plainly wrong.
 4. **Check it, for free.** `npm run -s sailplan -- check --repo <repo> --task pr-<n>` runs
-   the PR's tests without and with the real change, twice. It must say OK, with at least
+   the PR's tests without and with the real change, twice each. It must say OK, with at least
    one test that proves the change. A rejected task stays out; don't loosen the check.
 5. **Leave it a draft.** Keep `instruction: draft` in `task.yaml`. Only the owner sets
    it to `ready` after reading it (the plan's **Before the first paid run**, item 1).

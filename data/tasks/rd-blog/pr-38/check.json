@@ -1,5 +1,5 @@
 {
-  "inputs": "3d0ab7b07e55",
+  "inputs": "77ba737f093d",
   "ok": true,
   "reason": "",
   "failToPass": [
@@ -22,6 +22,7 @@
     "tests/Feature/Auth/TwoFactorSetupTest.php::`2FA setup page` → it replaces a pending secret that has no recovery codes instead of erroring"
   ],
   "unstable": [],
+  "leftOut": [],
   "quality": {
     "before": {
       "pint": {
@@ -38,7 +39,7 @@
       }
     },
     "real": {
-      "inputs": "de13c9ed6069",
+      "inputs": "1b4b26bfcf52",
       "checks": {
         "pint": {
           "added": 0,

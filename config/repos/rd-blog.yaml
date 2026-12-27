@@ -31,6 +31,13 @@ tests:
   - { match: "tests/{Feature,Unit}/**/*Test.php", command: "vendor/bin/pest --log-junit {junit} {files}" }
   - { match: "tests/frontend/**/*.test.ts", command: "npx vitest run --reporter=junit --outputFile={junit} {files}" }
 
+# Tests that grading ignores: each fails now and then on code that's right. Named as a check
+# names them, file::name.
+leaveOut:
+  # Reads two posts back in no set order and expects one. It failed once on PR 110's
+  # untouched code, and never in 240 runs on its own.
+  - "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it generates unique slugs for duplicate titles"
+
 # Shown beside the pass rate, and never part of it. Each command prints what src/quality.ts
 # reads for that tool. The settings are put back as they were in the starting code first,
 # and named in the commands, so a change can't loosen its own checks. Prettier would also read

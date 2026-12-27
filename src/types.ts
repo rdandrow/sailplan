@@ -79,6 +79,9 @@ export type RepoConfig = {
   services: Service[];
   prepare: string[];
   tests: TestCommand[];
+  // Tests that grading ignores, by the name a check gives them: ones known to fail now and
+  // then on code that's right.
+  leaveOut: string[];
   // Checks shown beside the pass rate. They never change a grade or a pick.
   // settings: files put back as they were in the starting code before the checks run, so
   // a change can't loosen its own checks.
@@ -110,12 +113,15 @@ export type CheckResult = {
   inputs: string;
   ok: boolean;
   reason: string;
-  // Tests that fail before the real change and pass after it.
+  // Tests that fail before the real change and pass after it. Each state is run twice.
   failToPass: string[];
   // Tests that pass both before and after.
   passToPass: string[];
-  // Passed in one run of the real change and not the other. Not used for grading.
+  // Passed in one run and not the other, of the starting code or of the real change. Not
+  // used for grading.
   unstable: string[];
+  // This task's tests that the repo's leaveOut names. Not used for grading.
+  leftOut: string[];
   // Missing in checks made before quality was measured, and when the check failed.
   // before: the starting code's own issues. real: what the real change added.
   quality?: { before: Measurements; real: Quality };

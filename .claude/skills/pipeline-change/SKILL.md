@@ -13,8 +13,8 @@ something while an agent can't see or change what grades it (`CLAUDE.md` rule 3)
    Every task check and every result then stops counting, and `tasks` shows each task as
    "has changed since it was checked". Not needed for a change that can't alter any
    check or grade (a log message, a refactor with identical output): say so in the PR.
-   A change to a repo's Dockerfile, `overlay`, `strip`, `env`, `services`, `prepare` or
-   `tests` already changes its tasks' check hash (`checkInputs`); its other fields don't.
+   A change to a repo's Dockerfile, `overlay`, `strip`, `env`, `services`, `prepare`,
+   `tests` or `leaveOut` already changes its tasks' check hash (`checkInputs`); its other fields don't.
 3. **Keep the grader hidden.** After the change, an agent still can't see the PR's
    tests, the real fix, git history, a remote or the internet, and its own edits to
    the tests or anything outside its change can't reach grading. A change that touches
@@ -26,6 +26,8 @@ something while an agent can't see or change what grades it (`CLAUDE.md` rule 3)
    `npm run -s sailplan -- check --repo rd-blog` (free, but slow: several minutes a task,
    longer the first time). Every task that passed before must pass again; if one
    doesn't, find out why before going on. Commit the new `check.json` files.
+   After raising `PIPELINE`, do this before step 4's `npm run e2e`: its quality part
+   compares with PR 126's `check.json`, and fails on a check from the old pipeline.
 6. **A quality check** (`quality` in `config/repos/`, `src/quality.ts`, `measureTree` in
    `src/grade.ts`) never changes a grade, so it needs no new `PIPELINE`. `qualityInputs`
    covers the repo's config; raise `QUALITY` in `src/config.ts` when the code measures or

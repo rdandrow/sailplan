@@ -1,5 +1,5 @@
 {
-  "inputs": "2c4505b1a621",
+  "inputs": "3e33932be082",
   "ok": true,
   "reason": "",
   "failToPass": [
@@ -48,6 +48,7 @@
     "tests/frontend/pages/auth/SetupTwoFactor.test.ts::SetupTwoFactor > scan step > shows the QR code and the manual key"
   ],
   "unstable": [],
+  "leftOut": [],
   "quality": {
     "before": {
       "pint": {
@@ -64,7 +65,7 @@
       }
     },
     "real": {
-      "inputs": "4362628adfba",
+      "inputs": "49a98501c41c",
       "checks": {
         "pint": {
           "added": 0,

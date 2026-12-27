@@ -29,9 +29,10 @@ const quality = (inputs: string) => ({ inputs, checks: {}, silenced: 0, settings
 
 test("a task runs only once it is checked, unchanged since, and reviewed", () => {
   assert.match(notReady(task, repo)!, /hasn't been checked/);
-  const good = { inputs: config.checkInputs(task, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [], quality: { before: {}, real: quality(config.qualityInputs(task, repo)) } };
+  const good = { inputs: config.checkInputs(task, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [], leftOut: [], quality: { before: {}, real: quality(config.qualityInputs(task, repo)) } };
   config.saveCheck(task, good);
   assert.equal(notReady(task, repo), null);
+  assert.notEqual(config.checkInputs(task, { ...repo, leaveOut: ["tests/a.test.js::x"] }), good.inputs, "leaving a test out changes the grade, so the check runs again");
   assert.match(notReady({ ...task, instruction: "draft" }, repo)!, /draft/);
   assert.match(notReady(task, { ...repo, prepare: ["make"] })!, /changed since/);
   const { quality: _, ...old } = good;
@@ -185,6 +186,9 @@ test("bad config is refused with the file and the problem", () => {
   const repoFile = (extra: string) => put("config/repos/app.yaml", `name: app\npath: app\nbranch: main\ndockerfile: app.Dockerfile\n${["overlay", "strip", "lockfiles", "sourceMatch", "backendMatch", "frontendMatch", "services", "prepare", "tests"].map((k) => `${k}: []`).join("\n")}\n${extra}`);
   repoFile("");
   assert.deepEqual(config.loadRepo("app").quality, { settings: [], checks: [] });
+  assert.deepEqual(config.loadRepo("app").leaveOut, []);
+  repoFile("leaveOut: ['tests/a.php::it works']\n");
+  assert.deepEqual(config.loadRepo("app").leaveOut, ["tests/a.php::it works"]);
   const checks = (...c: string[]) => repoFile(`quality: { settings: [pint.json], checks: [${c.join(", ")}] }\n`);
   checks("{ tool: pint, needs: a, command: x }");
   assert.equal(config.loadRepo("app").quality.checks.length, 1);
@@ -196,6 +200,10 @@ test("bad config is refused with the file and the problem", () => {
   assert.throws(() => config.loadRepo("app"), /pint needs a command/);
   checks("{ tool: pint, needs: a, command: x }", "{ tool: pint, needs: a, command: y }");
   assert.throws(() => config.loadRepo("app"), /lists a tool twice/);
+  repoFile("leaveOut: a test\n");
+  assert.throws(() => config.loadRepo("app"), /leaveOut must list test names/);
+  repoFile("leaveOut: ['']\n");
+  assert.throws(() => config.loadRepo("app"), /leaveOut must list test names/);
   repoFile("quality: { settings: [../x], checks: [] }\n");
   assert.throws(() => config.loadRepo("app"), /quality.settings must list plain paths/);
 });

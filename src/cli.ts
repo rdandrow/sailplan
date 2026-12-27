@@ -237,7 +237,7 @@ const commands: Record<string, () => Promise<void> | void> = {
       const r = await checkTask(await buildImage(task, repo, config.claudeCodeVersion), task, repo, (s) => say(`  ${s}`));
       saveCheck(task, r);
       if (!r.ok) bad++;
-      say(`  ${r.ok ? "OK" : `REJECTED: ${r.reason}`} (${r.failToPass.length} tests prove the change, ${r.passToPass.length} guard what worked, ${r.unstable.length} unstable)`);
+      say(`  ${r.ok ? "OK" : `REJECTED: ${r.reason}`} (${r.failToPass.length} tests prove the change, ${r.passToPass.length} guard what worked, ${r.unstable.length} unstable, ${r.leftOut.length} left out)`);
       if (r.quality) {
         showQuality(r.quality);
         if (unmeasured(r.quality).length) { bad++; say("  Not ready: a quality check couldn't be measured. Its log is in work/logs/."); }

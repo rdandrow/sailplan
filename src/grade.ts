@@ -117,38 +117,48 @@ export async function agentPatch(box: Sandbox, repo: RepoConfig): Promise<Buffer
   return box.must(`git add -A && git diff --cached ${DIFF.join(" ")} "$(git rev-list --max-parents=0 HEAD | tail -1)" -- ${paths}`);
 }
 
-// Sorts the tests by what they did before and after the real change.
-export function compare(before: Graded, first: Graded, second: Graded): Omit<CheckResult, "inputs"> {
+// Sorts the tests by what they did before and after the real change. Each state is run
+// twice: a test that passes in only one run of either would fail good work now and then, so
+// it isn't used. Two runs miss a test that fails rarely, and leaveOut names those.
+export function compare(before: [Graded, Graded], [first, second]: [Graded, Graded], leaveOut: string[] = []): Omit<CheckResult, "inputs"> {
   const names = new Set([...first.results.keys(), ...second.results.keys()]);
-  const stable: string[] = [], unstable: string[] = [];
-  for (const n of names) {
-    const [a, b] = [first.results.get(n) ?? false, second.results.get(n) ?? false];
-    if (a && b) stable.push(n);
-    else if (a || b) unstable.push(n);
+  const passed = (g: Graded, n: string) => g.results.get(n) === true;
+  const failToPass: string[] = [], passToPass: string[] = [], unstable: string[] = [], leftOut: string[] = [];
+  for (const n of [...names].sort()) {
+    const [a, b] = [passed(first, n), passed(second, n)];
+    const [c, d] = [passed(before[0], n), passed(before[1], n)];
+    if (leaveOut.includes(n)) leftOut.push(n);
+    else if (a !== b || (a && c !== d)) unstable.push(n);
+    else if (a) (c ? passToPass : failToPass).push(n);
   }
-  const passedBefore = (n: string) => before.results.get(n) === true;
-  const failToPass = stable.filter((n) => !passedBefore(n)).sort();
-  const passToPass = stable.filter(passedBefore).sort();
+  const stable = failToPass.length + passToPass.length;
   const reason =
-    !before.prepared ? "the starting code doesn't build, so this environment doesn't suit it"
+    !before[0].prepared || !before[1].prepared ? "the starting code doesn't build, so this environment doesn't suit it"
     : !first.applied || !second.applied ? "the real change doesn't apply"
     : !first.prepared || !second.prepared ? "the real change doesn't build here"
-    : stable.length === 0 ? "none of its tests pass here, even with the real change"
+    : stable === 0 ? "none of its tests pass here, even with the real change"
     : failToPass.length === 0 ? "every test already passes without the change, so they can't tell a solution from nothing"
     : "";
-  return { ok: reason === "", reason, failToPass, passToPass, unstable: unstable.sort() };
+  return { ok: reason === "", reason, failToPass, passToPass, unstable, leftOut };
+}
+
+// A check's test runs: the starting code twice, then the real change twice. tests: grade,
+// or a stand-in for it in the unit tests.
+export async function checkTests(task: Task, repo: RepoConfig, patch: Buffer, say: (s: string) => void, tests: (patch: Buffer | null, logName: string) => Promise<Graded>): Promise<Omit<CheckResult, "inputs">> {
+  const runs: Graded[] = [];
+  for (const [what, name, p] of [["without the change", "before", null], ["with the real change", "after", patch]] as const) {
+    for (const i of [1, 2]) {
+      say(`tests ${what} (${i} of 2)`);
+      runs.push(await tests(p, `${task.repo}-${task.id}-${name}-${i}.log`));
+    }
+  }
+  return compare([runs[0]!, runs[1]!], [runs[2]!, runs[3]!], repo.leaveOut);
 }
 
 // Free: runs the tests with and without the real change, and calls no model.
 export async function checkTask(image: string, task: Task, repo: RepoConfig, say: (s: string) => void): Promise<CheckResult> {
   const patch = await solutionPatch(task, repo);
-  say("tests without the change");
-  const before = await grade(image, task, repo, null, `${task.repo}-${task.id}-before.log`);
-  say("tests with the real change (1 of 2)");
-  const first = await grade(image, task, repo, patch, `${task.repo}-${task.id}-after-1.log`);
-  say("tests with the real change (2 of 2)");
-  const second = await grade(image, task, repo, patch, `${task.repo}-${task.id}-after-2.log`);
-  const result = { inputs: checkInputs(task, repo), ...compare(before, first, second) };
+  const result = { inputs: checkInputs(task, repo), ...(await checkTests(task, repo, patch, say, (p, logName) => grade(image, task, repo, p, logName))) };
   if (!result.ok) return result;
   say("quality checks without the change");
   const issues = await measureTree(image, repo, null, `${task.repo}-${task.id}-quality-before.log`);

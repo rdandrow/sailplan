@@ -11,7 +11,7 @@ repos, or "not enough evidence" when there aren't enough.
 
 1. **Mine** merged PRs that changed both code and tests.
 2. **Check** each one in Docker: its tests must fail without the real change and pass with
-   it, twice. Those tests become the hidden grader.
+   it, each run twice. Those tests become the hidden grader.
 3. **Run** each agent setup on the code as it was before the PR. A setup is a model and
    effort level, and can add plugins (such as a skills kit, as it was before the PR),
    instructions, settings and the repo's own `.claude` files. Each run records which
@@ -116,8 +116,10 @@ affects a pick, and isn't tested for chance.
   breaks the tests so badly that they can't load is missed. So it can be off either way.
 - `recommend` and `backtest` count a task as solved when most tries pass, however many tries
   each setup had. Give every setup the same `--repeats`; `compare` evens them out itself.
-- A test that fails now and then can fail a right answer. A check runs the real change twice to
-  find such tests, which misses rare ones: `rd-blog` has one, and the plan says what's next.
+- A test that fails now and then can fail a right answer. A check runs the starting code and
+  the real change twice each, and grades with no test whose two runs disagree. That misses a
+  test that fails rarely, so a repo's config can name tests to leave out (`leaveOut`):
+  `rd-blog` names one. Another rare one could still be there.
 - The models may have seen public repos like `rd-blog` in training.
 - `type` and `size` from a sentence are guesses from keywords. Flags override them.
 - All seven tasks added so far are bugfixes (going by their branch names), so the pilot

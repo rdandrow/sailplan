@@ -1,5 +1,5 @@
 {
-  "inputs": "a80b6d79890a",
+  "inputs": "405c5a96a7b0",
   "ok": true,
   "reason": "",
   "failToPass": [
@@ -29,7 +29,6 @@
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it allows admin users to view create blog post form",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it denies member users from creating blog posts",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it generates slug automatically from title",
-    "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it generates unique slugs for duplicate titles",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Deletion` → it allows admin users to delete their own blog post",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Deletion` → it denies admin users from deleting other admins posts",
     "tests/Feature/Admin/BlogPostTest.php::`Blog Post Deletion` → it denies master admins from deleting other admins posts",
@@ -183,6 +182,9 @@
     "tests/frontend/pages/Admin/BlogPosts/EditConflict.test.ts::Edit page: the post changed since the form was loaded > sends the version it loaded, and shows the conflict error"
   ],
   "unstable": [],
+  "leftOut": [
+    "tests/Feature/Admin/BlogPostTest.php::`Blog Post Creation` → it generates unique slugs for duplicate titles"
+  ],
   "quality": {
     "before": {
       "pint": {
@@ -199,7 +201,7 @@
       }
     },
     "real": {
-      "inputs": "89dc9b1434a9",
+      "inputs": "1701f1d6c7d4",
       "checks": {
         "pint": {
           "added": 0,

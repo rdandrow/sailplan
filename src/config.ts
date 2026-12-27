@@ -87,6 +87,8 @@ export function loadRepo(name: string): RepoConfig {
     need(Array.isArray(c[key]), path, `${key} must be a list`);
   }
   for (const p of [...c.overlay, ...c.strip]) need(plainPath(p), path, `"${p}" must be a plain path inside the repo`);
+  const leaveOut = c.leaveOut ?? [];
+  need(Array.isArray(leaveOut) && leaveOut.every((n) => typeof n === "string" && n !== ""), path, "leaveOut must list test names");
   const q = c.quality ?? { settings: [], checks: [] };
   need(Array.isArray(q.settings) && q.settings.every(plainPath), path, "quality.settings must list plain paths inside the repo");
   need(Array.isArray(q.checks), path, "quality.checks must be a list");
@@ -95,7 +97,7 @@ export function loadRepo(name: string): RepoConfig {
     need(plainPath(k.needs) && typeof k.command === "string" && k.command !== "", path, `quality.checks: ${k.tool} needs a command, and a plain path in needs`);
   }
   need(new Set(q.checks.map((k) => k.tool)).size === q.checks.length, path, "quality.checks lists a tool twice");
-  return { ...c, quality: q, env: c.env ?? {}, path: resolve(ROOT, c.path) };
+  return { ...c, leaveOut, quality: q, env: c.env ?? {}, path: resolve(ROOT, c.path) };
 }
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 12);
@@ -110,11 +112,11 @@ export const setupHash = (s: Setup, c: SetupsConfig, instructions = instructions
 
 // Raise this when the way tasks are built or graded changes: old checks and results then
 // no longer count.
-const PIPELINE = 2;
+const PIPELINE = 3;
 
 // Everything a check depends on. If any of it changes, the check has to run again.
 export const checkInputs = (t: Task, r: RepoConfig) =>
-  hash([PIPELINE, t.base, t.solution, t.testFiles, r.overlay, r.strip, r.env, r.services, r.prepare, r.tests, readFileSync(at("config", "repos", r.dockerfile), "utf8")]);
+  hash([PIPELINE, t.base, t.solution, t.testFiles, r.overlay, r.strip, r.env, r.services, r.prepare, r.tests, r.leaveOut, readFileSync(at("config", "repos", r.dockerfile), "utf8")]);
 
 // Raise this when quality is measured or counted differently.
 const QUALITY = 1;
