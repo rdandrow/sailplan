@@ -188,6 +188,7 @@ test("a check is saved with the tests that disagreed before, and warns only abou
   assert.deepEqual(config.loadCheck(t)!.unstableEarlier, ["flaky", "gone"], "both stay on record");
   assert.equal(recordCheck(t, check([], ["old"])), "", "neither is graded");
   assert.match(recordCheck(t, check([], ["flaky", "gone", "old"])), /^Warning: 2 of .*\(flaky, gone\)/, "graded again, so it warns again");
+  assert.match(recordCheck(t, { ...check([], []), failToPass: ["flaky"] }), /^Warning: 1 of .*\(flaky\)/, "a test that proves the change counts too");
   rmSync(config.taskDir(t.repo, t.id), { recursive: true });
 });
 
