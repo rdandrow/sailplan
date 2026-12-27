@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -189,6 +189,16 @@ test("a check is saved with the tests that disagreed before, and warns only abou
   assert.equal(recordCheck(t, check([], ["old"])), "", "neither is graded");
   assert.match(recordCheck(t, check([], ["flaky", "gone", "old"])), /^Warning: 2 of .*\(flaky, gone\)/, "graded again, so it warns again");
   rmSync(config.taskDir(t.repo, t.id), { recursive: true });
+});
+
+test("check and tasks say when a left-out name is in a file that no task tests", () => {
+  put("config/setups.yaml", JSON.stringify(setups));
+  put("config/repos/app.yaml", JSON.stringify({ ...repo, leaveOut: ["tests/mistyped.test.js::x"] }));
+  // check stops at the unknown task, before it needs Docker.
+  for (const args of [["tasks"], ["check", "--task", "pr-none"]]) {
+    const r = spawnSync(process.execPath, [join(import.meta.dirname, "cli.ts"), ...args, "--repo", "app"], { encoding: "utf8", env: { ...process.env, SAILPLAN_ROOT: root } });
+    assert.match(r.stdout, /Warning: leaveOut names a test in a file that no task tests, so it does nothing: tests\/mistyped\.test\.js::x/, args[0] + r.stderr);
+  }
 });
 
 test("bad config is refused with the file and the problem", () => {
