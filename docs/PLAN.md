@@ -208,10 +208,16 @@ most**. It's the one ready task where all five quality checks apply.
 
 Also check that the 30-minute limit is long enough, and that the kit's skills were used.
 
-**B. Pilot.** Five tasks with Sonnet and Opus, and four with the kit: 14 runs once each. At
-a $10 cap that is **$140 at most, including calibration**, so it fits in one month's credit
-if little else uses it. Otherwise, split it over two billing cycles. What runs really cost isn't
-known until A. If A shows a lower cap is safe, lowering it means repeating A's three runs.
+*Found 2026-12-26, on the 5.5 models:* the three runs cost $0.18 to $1.13 and took 0.9 to 3.4
+minutes, so the cap and the time limit are far off. The kit's plugins loaded, and none of its
+skills was used. The setups then moved to the 5.6 models, which sets these runs aside, so A
+is run again.
+
+**B. Pilot.** Five tasks with Sonnet and Opus on the 5.6 models, four with the kit, and five
+each with the two 5.5 models that are kept to show what 5.6 changes: 24 runs once each. At a
+$10 cap that is **$240 at most, including calibration**, which is more than a month's credit.
+A's runs cost about a tenth of the cap or less, and with no card on the account, spending
+stops at the credit. If A shows a lower cap is safe, lowering it means repeating A's runs.
 
 *The question:* do real PRs make fair tasks, and what does a run cost? Read every failure in
 `work/runs/` and decide whether the agent or the task was at fault.

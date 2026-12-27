@@ -28,6 +28,10 @@ setups:
       at: task
     repoFiles: [.claude]
     enabled: true
+  # The models before 5.6, set up exactly as sonnet and opus are, so only the model differs.
+  # For seeing what the newer models change, not for picking: drop them once that's known.
+  - { name: sonnet-5-5, agent: claude-code, model: claude-sonnet-5-5, effort: medium, settings: { skillListingBudgetFraction: 0.03 }, repoFiles: [.claude], enabled: true }
+  - { name: opus-5-5, agent: claude-code, model: claude-opus-5-5, effort: medium, settings: { skillListingBudgetFraction: 0.03 }, repoFiles: [.claude], enabled: true }
   - { name: haiku, agent: claude-code, model: claude-haiku-5-5, enabled: false }
   - { name: fable, agent: claude-code, model: claude-fable-5-2, effort: medium, enabled: false }
   # Free: changes nothing, so every task must come back as a failure. Tests the pipeline.
