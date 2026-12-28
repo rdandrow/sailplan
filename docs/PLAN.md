@@ -4,8 +4,9 @@
 same for coding agents: it picks the setup that suits the task.*
 
 Status: **steps 0 to 6 done** (2026-12-23), and the flaky test is out of the grading
-(2026-12-26). Step 7 waits for the pilot. Next is the owner's list in **Before the first
-paid run**. No paid step starts, and no model is called, until the owner says so.
+(2026-12-26). The first 14 paid runs were made on the 5.5 models (2026-12-27) and are set aside.
+Next is the pilot on the 5.6 models (**Paid runs**, B); step 7 waits for it. No paid step starts
+until the owner says so.
 
 ## The question
 
@@ -44,7 +45,8 @@ Mining, checking, the sandbox, grading, `recommend`, `plan`, `compare`, `backtes
 "try cheap first" estimates), `simulate`, and quality checks beside the results.
 Setups can load plugins, instructions, settings and the repo's own `.claude` files, and
 `sonnet-kit` is set up as decisions 1 and 3 describe. Seven tasks pass their checks, and
-five have a finished instruction: PRs 38, 107, 112, 113 and 126. No real agent has run.
+five have a finished instruction: PRs 38, 107, 112, 113 and 126. Real agents have made 14 runs, all on
+the 5.5 models.
 
 ## Decisions
 
@@ -53,7 +55,7 @@ five have a finished instruction: PRs 38, 107, 112, 113 and 126. No real agent h
 | 1 | Test the kit **as it was just before work on each PR began** (step 2 says how that's found) | The kit's lessons come from real work, probably including these PRs. Today's kit could hold hints |
 | 2 | **Calibrate first**: one task, three setups, $10 cap for each run, $30 at most. Then one cap for every setup | Hitting the cap counts as a failure, and the kit does more work in each run |
 | 3 | The kit setup is **Sonnet plus all five plugins**, compared with plain Sonnet | It's what `rd-blog` uses, and only the kit differs: every enabled setup gets the repo's own `.claude` files (decided 2026-12-16) |
-| 4 | Pay for runs with the **monthly API credits** in the owner's Claude Ultra plan, through an API key | $200 a month covers the pilot's $140 ceiling and leaves the plan's weekly usage alone |
+| 4 | Pay for runs with the **monthly API credits** in the owner's Claude Ultra plan, through an API key | $200 a month covers the $140 ceiling of a pilot with one try each (B says what 5 tries can cost) and leaves the plan's weekly usage alone |
 | 5 | Quality checks are shown beside the pass rate and **don't change the pick** | Nobody has shown yet that they predict anything |
 | 6 | The name is **Sailplan**: one word, and `sailplan` for the repo, package and command | It describes picking a setup to suit the conditions. Free on npm and PyPI on 2026-12-15. A company called SailPlan makes software for shipping fleets. Trademarks weren't checked. Loadline was dropped because it sounds like load testing |
 | 7 | Start with a **git repo whose first commit is v1**, renamed, with the usual project files | So every later change can be reviewed and undone |
@@ -199,7 +201,8 @@ Every ceiling below is the most the runs could use, not an estimate, and comes o
 monthly credit.
 
 Before relying on `recommend` or `backtest` for runs with `--repeats` above 1, do the follow-up
-on repeats (**Follow-ups**, below). B's pilot ran with repeats before it, by the owner's decision.
+on repeats (**Follow-ups**, below). B's pilot on the 5.6 models goes
+ahead of it, by the owner's decision.
 
 **A. Calibration.** PR 126 with Sonnet, Opus and Sonnet with the kit: 3 runs, **$30 at
 most**. It's the one ready task where all five quality checks apply.
@@ -231,7 +234,9 @@ which broke the build, and in PR 126 it failed four tests of clearing caches whe
 No kit skill was used in any of the four kit runs. Five tasks are not enough evidence to compare the setups.
 
 *Decided 2026-12-27:* the pilot on the 5.6 models runs with 5 tries of each task and setup, 70
-runs, on credit that expires that day. That is ahead of the follow-up on repeats, which is
+runs, on credit that expires that day. At the $10 cap that is **$700 at most**, more than a
+month's credit, so `--max-usd` has to be set to what the credit holds: no run starts that could
+pass it, and one started again later picks up where it stopped. That is ahead of the follow-up on repeats, which is
 now due before `recommend` or `backtest` is relied on. `compare` already evens tries out.
 
 *The question:* do real PRs make fair tasks, and what does a run cost? Read every failure in
