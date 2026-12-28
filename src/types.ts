@@ -39,6 +39,11 @@ export type Setup = {
   command?: string;
 };
 
+// Stopping early (plan step 7). lookAt: how many tasks a pair of setups must both have
+// finished at each test of it, fixed before the runs they may stop. tries: the finished tries
+// of a task each setup needs for it to count.
+export type Looks = { lookAt: number[]; tries: number };
+
 export type SetupsConfig = {
   claudeCodeVersion: string;
   // What to use when there isn't enough evidence to pick.
@@ -49,6 +54,8 @@ export type SetupsConfig = {
   marginPoints: number;
   // Fewer tasks than this and no setup is picked.
   minTasks: number;
+  // Missing: compare tests once, on every task, and run can't stop early.
+  stopEarly?: Looks;
   setups: Setup[];
 };
 

@@ -7,6 +7,14 @@ timeoutMinutes: 30
 marginPoints: 10               # pass rate a cheaper setup may give up and still be picked
 minTasks: 8                    # below this, the answer is "not enough evidence"
 
+# Stopping early (plan step 7): off until the line below is uncommented. lookAt lists how
+# many tasks two setups must both have finished at each test `compare` makes of them, and
+# tries how many finished tries of a task each needs for it to count (1 if left out). Set
+# them before the runs they are to stop, and don't change them once a look has been made:
+# the 5% limit on wrong answers holds only for looks fixed in advance. `simulate --look-at`
+# shows what a choice would save. It doesn't change what a run is, so it sets no result aside.
+# stopEarly: { lookAt: [30, 60, 100], tries: 1 }
+
 # Every enabled Claude Code setup gets the same settings and the repo's own .claude files
 # from each task's base, so the kit's plugins are the only thing sonnet-kit adds. 3% of the context for the skill list is what rd-blog uses: at 1%, kit
 # skills were listed by name only, with nothing to say when to use them.

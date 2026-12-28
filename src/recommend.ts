@@ -52,6 +52,19 @@ export function toCells(records: readonly RunRecord[]): Cell[] {
   });
 }
 
+// The runs that recommend and backtest rest on: for each task, the same number of finished
+// tries of every setup that tried it, the earliest first. A setup solves a task when most of
+// its tries pass, so one with more tries would be held to a different standard: after a pass,
+// a second try can only lose the task. compare does the same for each pair (countedRuns).
+export function evenTries(runs: readonly RunRecord[]): RunRecord[] {
+  const finished = runs.filter((r) => r.outcome !== "error").sort((x, y) => x.repeat - y.repeat);
+  return [...Map.groupBy(finished, (r) => JSON.stringify([r.repo, r.task])).values()].flatMap((task) => {
+    const bySetup = [...Map.groupBy(task, (r) => r.setup).values()];
+    const tries = Math.min(...bySetup.map((s) => s.length));
+    return bySetup.flatMap((s) => s.slice(0, tries));
+  });
+}
+
 const taskKey = (c: Cell) => `${c.repo}/${c.task}`;
 
 type Rows = ReadonlyMap<string, ReadonlyMap<string, Cell>>;
