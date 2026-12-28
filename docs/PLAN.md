@@ -259,13 +259,19 @@ compare the setups.
 | `sonnet-kit` | 19 of 20 | $0.77 to $1.44 | 8.2 min |
 
 - **The "go on" test passes.** Every setup solved every task it was given, no run broke, and one
-  try of a task with all three setups costs about $3.30.
+  try of a task with all three setups costs about $3.30. Four of the five tasks are fair even with
+  PR 112 counted as unfair (see the one failure, below).
 - **These tasks are too easy to tell the setups apart.** 69 of 70 tries passed, so more tries on
   them would show nothing. C needs tasks that some setup fails, not only more tasks.
 - **Tries mostly agree.** Of the 14 pairs of task and setup, one had tries that disagreed.
-- **The one failure** was PR 112 with `sonnet-kit`, try 3: one frontend test that the starting
-  code passed. The other four tries passed. The agent's last message says it left old frontend
-  tests failing. The log doesn't name the test (**Follow-ups**, below).
+- **The one failure was the task's fault.** It was PR 112 with `sonnet-kit`, try 3; the other four
+  tries passed. The log doesn't name the test (**Follow-ups**, below), so the saved patch was graded
+  again, twice, with the same result: `EditConflict.test.ts`, "does the same when the form uploads
+  an image", which the starting code passed. To show the server's errors after an image upload, the
+  patch calls `form.setError()`, which that test's fake form doesn't have. With that one line
+  setting the errors directly instead, all 429 tests pass. The agent saw the test fail and left it,
+  because the instruction says to leave tests whose mocks lack something the change needs: the same
+  trap as PR 113's on the 5.5 models. The instruction isn't changed yet (**Follow-ups**, below).
 - **The kit's skills are used now.** 19 of the 20 `sonnet-kit` runs used `kit-dev:work-step`, and
   15 used `code-review`. On the four tasks both did, a `sonnet-kit` run cost $1.08 on average
   and a `sonnet` run $0.63.
@@ -312,6 +318,7 @@ read anything before publishing it.
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
 | **Repeats in `recommend` and `backtest`** | Before `recommend` or `backtest` is relied on for runs with repeats, which B's pilot on the 5.6 models has, and as soon as two setups have different numbers of finished tries on a task (a broken try run again does it) | They call a task solved when most tries pass, however many each setup had, so a setup with more tries is held to a different standard: with invented runs, a setup whose first try passed and second failed showed "helps" in `compare` and 0 solved in `backtest`. `compare` evens the tries out (`countedRuns` in `src/compare.ts`); make these two do the same, through the `claim-change` skill, then take the limit out of the README |
 | **Name the tests that failed** in the log | Before the next paid runs | The log of a grading shows which PHP tests failed, but for the frontend tests only that the results file was written. Judging such a failure means grading the run again. Goes through `pipeline-change` |
+| **Make PR 112's instruction fair** | Before the next paid runs of PR 112 | It asks for the server's error to be shown and says to leave tests whose mocks lack something, but a hidden test fails any change that calls `form.setError()`, which its fake form lacks (B, above). Say which form methods to keep to, without giving the fix away, and look for the same trap in the other tasks. Goes through `task-add`. Changing it sets aside the task's 15 results on the 5.6 models, which cost $18.72 |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |
