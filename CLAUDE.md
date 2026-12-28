@@ -22,7 +22,7 @@ PR's own hidden tests, and backtests its picks. See `README.md` for how it works
   grading and quality checks on real tasks, with no model called; Claude Code loads the kit with a key the API refuses. Needs Docker, and
   clones of the target repo and of agent-skills-kit beside this one, so it runs locally,
   never in CI.
-- `config/setups.yaml`: the setups and spending limits. `config/repos/`: one YAML file
+- `config/setups.yaml`: the setups, the spending limits and the looks for stopping early. `config/repos/`: one YAML file
   and one Dockerfile for each target repo.
 - `data/tasks/<repo>/<id>/`: each task (`task.yaml`), its instruction
   (`instruction.md`) and its check result (`check.json`). `data/runs.jsonl`: results.
@@ -43,8 +43,9 @@ PR's own hidden tests, and backtests its picks. See `README.md` for how it works
 - `.claude/skills/`: procedures only this repo needs. `setup-change` covers adding or
   changing a setup in `config/setups.yaml`, `task-add` turning a PR into a task with a
   fair instruction, `pipeline-change` a change to how tasks are built, graded or
-  measured for quality, and
-  `claim-change` any code that says one setup is better, worse or the same.
+  measured for quality,
+  `claim-change` any code that says one setup is better, worse or the same, and
+  `format-change` a new field in a file the tool reads or writes.
 - Keep dependencies few. Each new one needs a reason in its PR.
 - Licensed Apache-2.0 (`LICENSE`, `NOTICE`).
 

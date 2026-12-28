@@ -21,20 +21,22 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
     (`RepoConfig`), and the plan file `plan` reads (its example, `docs/example-plan.yaml`,
     is its only doc; `plan` in `src/cli.ts` checks it). Bad config is refused with the
     file and the problem. Tests: `src/runner.test.ts` and `src/extras.test.ts` for
-    `setups.yaml`, `src/runner.test.ts` for a repo file's `leaveOut` and `quality`; none for
-    its other fields or the plan file
+    `setups.yaml` (its `stopEarly` too, and the example of it in the file),
+    `src/runner.test.ts` for a repo file's `leaveOut` and `quality`; none for its other
+    fields or the plan file
   - Files the tool writes and reads back: `data/tasks/<repo>/<id>/task.yaml` (`Task`) and
     `check.json` (`CheckResult`), and `data/runs.jsonl` (`RunRecord`, one JSON object a
     line, only ever added to; a run is added once graded and again with its quality, and
     `loadRuns` keeps the last). `check.json` and
     `runs.jsonl` are read without checking their fields, so a new field is missing from
     older ones
-  - Output other programs can read: `recommend --json` (built in `src/cli.ts`; no doc or
-    test)
+  - Output other programs can read: `recommend --json` (built in `src/cli.ts`; no doc, and
+    a test of `triesLeftOut` only, in `src/runner.test.ts`)
   - What stands in for a version: hashes in `src/config.ts`. A changed task, setup or repo
     build sets old checks and results aside, and `PIPELINE` is raised when tasks are built
     or graded differently (`.claude/skills/pipeline-change/`). They don't cover a changed
-    field in the files themselves: there's no rule for that yet, so ask
+    field in the files themselves: `.claude/skills/format-change/` covers adding one, and
+    says to ask before renaming or removing one
 
 ## Run
 
@@ -58,7 +60,10 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   parameter properties (the type check refuses them). `SAILPLAN_ROOT` points the code
   at another project root (the tests use it). To see `compare` or `backtest` with results
   before any exist, point it at a throwaway copy of `config/` and `data/` and append
-  invented runs there with `appendRun`: never write them to this repo's `data/runs.jsonl`
+  invented runs there with `appendRun`: never write them to this repo's `data/runs.jsonl`.
+  Give each run its task's and setup's real hashes (`taskHash`, `setupHash` in
+  `src/config.ts`), or it's left out as out of date; for a look at a handful of tasks, lower
+  `minTasks` in the copy
 - **Images:** one per task, built on this machine for its own platform and never pushed (no
   registry). `config/repos/<repo>.Dockerfile` gives `sailplan/<repo>:<task>-<hash>-deps`;
   `buildImage` in `src/sandbox.ts` adds the starting git commit on top and drops `-deps`
@@ -99,8 +104,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
 - **Conventions skill:** n/a. The rules are in `CLAUDE.md`
 - **Local skills:** `.claude/skills/setup-change/` (adding or changing a setup),
   `.claude/skills/task-add/` (a PR into a task, with a fair instruction),
-  `.claude/skills/pipeline-change/` (how tasks are built or graded) and
-  `.claude/skills/claim-change/` (what the tool may claim, and the statistics behind it)
+  `.claude/skills/pipeline-change/` (how tasks are built or graded),
+  `.claude/skills/claim-change/` (what the tool may claim, and the statistics behind it) and
+  `.claude/skills/format-change/` (a new field in a file the tool reads or writes)
 
 ## Branching
 

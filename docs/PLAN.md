@@ -6,8 +6,9 @@ same for coding agents: it picks the setup that suits the task.*
 Status: **steps 0 to 6 done** (2026-12-23), and the flaky test is out of the grading
 (2026-12-26). The first 14 paid runs were made on the 5.5 models (2026-12-27) and are set aside.
 The pilot on the 5.6 models is done (2026-12-28) and passes its "go on" test (**Paid runs**, B).
-Next is step 7. The second repo (**Follow-ups**) is now due too. No paid step starts until the
-owner says so.
+Step 7 is done (2026-12-28), and with it every build step; `recommend` and `backtest` now count
+every setup on the same number of tries. Next are the follow-ups due before the next paid runs,
+and the second repo (**Follow-ups**). No paid step starts until the owner says so.
 
 ## The question
 
@@ -43,7 +44,8 @@ clear, correcting for many comparisons, and running as a check on PRs.
 ## What exists
 
 Mining, checking, the sandbox, grading, `recommend`, `plan`, `compare`, `backtest` (with
-"try cheap first" estimates), `simulate`, and quality checks beside the results.
+"try cheap first" estimates), `simulate`, quality checks beside the results, and stopping
+early at looks fixed in advance (off until the owner sets the looks).
 Setups can load plugins, instructions, settings and the repo's own `.claude` files, and
 `sonnet-kit` is set up as decisions 1 and 3 describe. Seven tasks pass their checks, and
 five have a finished instruction: PRs 38, 107, 112, 113 and 126.
@@ -147,12 +149,42 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    *Found:* all seven tasks pass with the same tests as before, after one re-check had moved a
    flaky test in PR 110 (see **Before the first paid run**). In every one, the untouched
    code has no issues in the checks that apply, and the real change adds none.
-7. **Stop early when the answer is clear.** *After the pilot, before C below.* Check the
+7. **Stop early when the answer is clear.** *Done 2026-12-28.* Check the
    results at a few points fixed in advance, and skip the remaining runs once they settle
    the question. Looking more often makes a false result likelier, so the threshold has to
    allow for it.
    *Done when* simulated data shows false results stay at about 5%, and how many runs it
    saves.
+   *Decided:* the looks are numbers of tasks, fixed in `config/setups.yaml` (`stopEarly`),
+   not a flag on one `run`: C's runs are spread over several commands and months. With them
+   set, `compare` tests a pair only when both setups have finished that many tasks, on those
+   tasks alone, in the order they finished, with a fixed number of tries each (1 unless
+   `tries` says otherwise). So what a look read never changes, and reading it again isn't
+   another look. Each look is held to its share of 5% divided by the setups named. The
+   shares add up to 5%, so the limit holds whatever the looks have in common, and a look's
+   share grows with the square of its task count. Equal shares were tried: with looks at 50,
+   100 and 200 tasks, far-apart setups stopped at 61 tasks on average and not 74, but two
+   equal setups got "no real difference" 48% of the time and not 71% (78% with one look at
+   200; 2,000 trials each). The answer is the latest look's that claims anything.
+   `run --stop-early A` ends a setup's runs at its first claim against `A`, or after its last
+   look. Every setup named counts as a comparison from the start: counting only those with
+   enough tasks, as `compare` does without looks, would test a late setup at a level the
+   earlier looks never allowed for. It's off until the owner sets the looks (**Paid runs**,
+   C).
+   *Found:* over 49 mixes of real pass rates, one to five comparisons and eight sets of looks
+   from 8 to 400 tasks, 4,000 trials each, a claim was wrong at most 3.8% of the time,
+   whether the runs stopped at the first claim or went on. What it saves depends on the
+   truth. With looks at 50, 100 and 200 tasks, against one test at 200 (4,000 trials each):
+
+   | If the truth is | Tasks run, on average | A right answer, with looks | With one test at 200 |
+   |---|---|---|---|
+   | One setup is far better (80% against 50%) | 76 of 200 | 100% | 100% |
+   | Both nearly always pass (98%) | 114 of 200 | 99% | 99% |
+   | A 10-point gap (80% against 70%) | 182 of 200 | 64% | 68% |
+   | Both are equally good (80%) | 199 of 200 | 68% | 74% |
+
+   So looks save runs when setups are far apart or the tasks are easy, and cost a few points
+   of answers when they aren't. With looks at 30, 60 and 100 the first row stops at 60 tasks.
 
 ## Before the first paid run
 
@@ -201,9 +233,9 @@ the same $200. Check the page again before linking.
 Every ceiling below is the most the runs could use, not an estimate, and comes out of the
 monthly credit.
 
-Before relying on `recommend` or `backtest` for runs with `--repeats` above 1, do the follow-up
-on repeats (**Follow-ups**, below). B's pilot on the 5.6 models goes ahead of it, by the
-owner's decision.
+`recommend` and `backtest` count every setup on the same number of finished tries of a task
+(done 2026-12-28), as `compare` does for each pair, so runs with `--repeats` above 1 can be
+relied on in all three. B's pilot on the 5.6 models was run before that, by the owner's decision.
 
 **A. Calibration.** PR 126 with Sonnet, Opus and Sonnet with the kit: 3 runs, **$30 at
 most**. It's the one ready task where all five quality checks apply.
@@ -239,9 +271,9 @@ runs. Five tasks are not enough evidence to compare the setups.
 runs, on credit that expires that day. At the $10 cap that is **$700 at most**, more than a
 month's credit, so `--max-usd` has to be set to what the credit holds: no run starts that could
 pass it. The limit counts only the command it's given to. A pilot started again picks up where it
-stopped but counts from $0, so lower `--max-usd` to the credit that's left each time. The pilot is
-ahead of the follow-up on repeats, which is now due before `recommend` or `backtest` is relied on. `compare` already
-evens tries out.
+stopped but counts from $0, so lower `--max-usd` to the credit that's left each time. The pilot was
+ahead of the follow-up on repeats, which was done on 2026-12-28. `compare` already
+evened tries out.
 
 *The question:* do real PRs make fair tasks, and what does a run cost? Read every failure in
 `work/runs/` and decide whether the agent or the task was at fault.
@@ -286,8 +318,11 @@ compare the setups.
 | Both are equally good (80%) | about 100 |
 | A 10-point gap (80% against 70%) | about 100 |
 
-Step 7 comes first. Spread these runs over several months to stay within the credit. A, above, shows how many
-fit in one.
+Step 7 is done, and off until the owner sets the looks. **Before C's first run, the owner
+chooses `stopEarly` in `config/setups.yaml`** (`simulate --look-at` shows what a choice
+saves), once it's known how many tasks C can have, and leaves it alone from the first look
+on. Run C with `run --stop-early` and the baseline's name. Spread these runs over several
+months to stay within the credit. A, above, shows how many fit in one.
 
 `rd-blog` has 13 candidates, 9 of them newer than the kit. So it can show only big gaps,
 and **can't settle whether the kit pays off.** That needs the second repo below.
@@ -317,7 +352,6 @@ read anything before publishing it.
 | **Second repo**: `qa-evidence-toolkit` | The pilot passes B's "go on" test | **Required for an answer about the kit.** Up to 19 candidate PRs, mostly features. First count how many are newer than the kit |
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
-| **Repeats in `recommend` and `backtest`** | Before `recommend` or `backtest` is relied on for runs with repeats, which B's pilot on the 5.6 models has, and as soon as two setups have different numbers of finished tries on a task (a broken try run again does it) | They call a task solved when most tries pass, however many each setup had, so a setup with more tries is held to a different standard: with invented runs, a setup whose first try passed and second failed showed "helps" in `compare` and 0 solved in `backtest`. `compare` evens the tries out (`countedRuns` in `src/compare.ts`); make these two do the same, through the `claim-change` skill, then take the limit out of the README |
 | **Name the tests that failed** in the log | Before the next paid runs | The log of a grading shows which PHP tests failed, but for the frontend tests only that the results file was written. Judging such a failure means grading the run again. Goes through `pipeline-change` |
 | **Make PR 112's instruction fair** | Before the next paid runs of PR 112 | It asks for the server's error to be shown and says to leave tests whose mocks lack something, but a hidden test fails a change that calls `form.setError()` when an image upload is rejected, because its fake form lacks it (B, above). Say which form methods to keep to, without giving the fix away, and look for the same trap in the other tasks. Goes through `task-add`. Changing it sets aside the task's 15 results on the 5.6 models, which cost $18.72 |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |

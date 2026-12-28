@@ -30,6 +30,7 @@ npm run sailplan -- run --repo rd-blog            # shows the plan and the cost 
 npm run sailplan -- recommend "fix the login redirect" --repo rd-blog
 npm run sailplan -- plan docs/example-plan.yaml   # scope a new project
 npm run sailplan -- compare sonnet sonnet-kit     # does the kit help, or is it chance?
+npm run sailplan -- simulate --look-at 30,60,100  # what stopping early would save
 npm run sailplan -- --help
 ```
 
@@ -48,7 +49,8 @@ npm run sailplan -- run --repo rd-blog --task pr-126 --max-usd 30 --yes
 
 `run` spends nothing without both `--max-usd` and `--yes`. It never starts a run that
 could pass the limit, and Claude Code stops each run at `perRunCapUsd`. A stopped run
-picks up where it left off. Ctrl-C records the current run before it stops: with its cost
+picks up where it left off. With `--stop-early A` it ends a setup's runs once its comparison
+with `A` is clear (see `compare`, below). Ctrl-C records the current run before it stops: with its cost
 if the agent had finished, and as a broken run at the full `perRunCapUsd`, marked as assumed,
 if it was cut off, since Claude Code reports a cost only when it ends.
 
@@ -75,6 +77,29 @@ same number of tries each:
 At most about 5% of the time is any claim from one `compare` wrong, however many setups it
 names: every claim is held to 5% divided by the number of comparisons. It can't know about
 comparisons made in other commands. The range shown beside an answer is for that pair on its own.
+
+**Stopping early.** Reading `compare` while the runs go on, and stopping when it says
+something, makes a wrong answer likelier than 5%: every reading is another chance of one. So
+the readings can be fixed in advance, as `stopEarly` in `config/setups.yaml`:
+
+- `lookAt` lists how many tasks two setups must both have finished at each look, and `tries`
+  how many finished tries of a task each needs for it to count.
+- `compare` then tests a pair only at those counts, on the tasks finished by then, in the
+  order they finished. What a look read never changes, and tasks finished since wait for the
+  next look.
+- Each look gets a share of the 5%, a later look more, and the shares add up to all of it.
+  Every setup named counts as a comparison, whether or not it has reached a look.
+- The answer is the latest look's that claims anything. After the last look with no claim,
+  the answer stays "can't tell yet".
+- `run --stop-early A` runs task by task and ends a setup's runs at its first claim against
+  `A`, or after its last look.
+- `simulate --look-at 30,60,100` shows, on invented data, how often each answer would come
+  and how many tasks would be run, beside one test at the last count.
+
+Looks save runs when two setups are far apart or nearly always pass, and cost some answers
+otherwise, so try a choice in `simulate` first. Set the looks before the runs they stop and
+leave them alone after the first: without `stopEarly`, `compare` makes one test of every
+task, which holds its 5% only if nobody acts on it and then gathers more.
 
 `backtest` also estimates **trying a cheap setup first**, for each pair. The realistic
 figure counts only failures a person would see without the hidden tests.
@@ -114,8 +139,14 @@ affects a pick, and isn't tested for chance.
   already had, even if the PR added that test to the file. A test that
   gave no result doesn't count, because a hidden test may have stopped it: an agent that
   breaks the tests so badly that they can't load is missed. So it can be off either way.
-- `recommend` and `backtest` count a task as solved when most tries pass, however many tries
-  each setup had. Give every setup the same `--repeats`; `compare` evens them out itself.
+- A setup solves a task when most of its tries pass. `recommend` and `backtest` count the same
+  number of finished tries of a task for every setup that tried it, the earliest first, and
+  say how many they left out. So one setup with a single try of a task brings every other
+  setup down to one try there. `compare` evens out each pair on its own.
+- With looks, the range beside "helps" or "hurts" tends to overstate the gap, since runs end
+  on a clear result. Changing a task or a setup sets its results aside, which changes what
+  the earlier looks read: after that, the 5% no longer covers them. The looks belong to one
+  question: the same setups named, with or without `--repo`.
 - A test that fails now and then can fail a right answer. A check runs the starting code and
   the real change twice each, and rejects the task if the two runs disagree on any test it
   would grade. The owner then checks again, or names the test in the repo's config
