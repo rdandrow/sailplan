@@ -85,14 +85,15 @@ the readings can be fixed in advance, as `stopEarly` in `config/setups.yaml`:
 - `lookAt` lists how many tasks two setups must both have finished at each look, and `tries`
   how many finished tries of a task each needs for it to count.
 - `compare` then tests a pair only at those counts, on the tasks finished by then, in the
-  order they finished. What a look read never changes, and tasks finished since wait for the
+  order their results were saved. What a look read never changes, and tasks finished since wait for the
   next look.
 - Each look gets a share of the 5%, a later look more, and the shares add up to all of it.
   Every setup named counts as a comparison, whether or not it has reached a look.
 - The answer is the latest look's that claims anything. After the last look with no claim,
   the answer stays "can't tell yet".
 - `run --stop-early A` runs task by task and ends a setup's runs at its first claim against
-  `A`, or after its last look.
+  `A`, or after its last look. `A` itself stops when every other setup has, and skips a task
+  that none of those still running can run.
 - `simulate --look-at 30,60,100` shows, on invented data, how often each answer would come
   and how many tasks would be run, beside one test at the last count.
 

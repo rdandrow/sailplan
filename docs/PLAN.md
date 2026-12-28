@@ -158,16 +158,17 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    *Decided:* the looks are numbers of tasks, fixed in `config/setups.yaml` (`stopEarly`),
    not a flag on one `run`: C's runs are spread over several commands and months. With them
    set, `compare` tests a pair only when both setups have finished that many tasks, on those
-   tasks alone, in the order they finished, with a fixed number of tries each (1 unless
-   `tries` says otherwise). So what a look read never changes, and reading it again isn't
-   another look. Each look is held to its share of 5% divided by the setups named. The
+   tasks alone, in the order their results were saved, with a fixed number of tries each (1
+   unless `tries` says otherwise). So what a look read never changes, and reading it again
+   isn't another look. The time a run began won't do for the order: of two `run` commands
+   working at once, the one that began first can save last (`/code-review` found this). Each look is held to its share of 5% divided by the setups named. The
    shares add up to 5%, so the limit holds whatever the looks have in common, and a look's
    share grows with the square of its task count. Equal shares were tried: with looks at 50,
    100 and 200 tasks, far-apart setups stopped at 61 tasks on average and not 74, but two
    equal setups got "no real difference" 48% of the time and not 71% (78% with one look at
    200; 2,000 trials each). The answer is the latest look's that claims anything.
    `run --stop-early A` ends a setup's runs at its first claim against `A`, or after its last
-   look. Every setup named counts as a comparison from the start: counting only those with
+   look, and makes no run of `A` on a task that no setup still compared with it can run. Every setup named counts as a comparison from the start: counting only those with
    enough tasks, as `compare` does without looks, would test a late setup at a level the
    earlier looks never allowed for. It's off until the owner sets the looks (**Paid runs**,
    C).

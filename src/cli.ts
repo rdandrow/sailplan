@@ -11,7 +11,7 @@ import { checkTask, recordCheck } from "./grade.ts";
 import { draftInstruction, mine } from "./mine.ts";
 import { summarizeQuality, unmeasured } from "./quality.ts";
 import { evenTries, recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
-import { notReady, pending, requireKey, runAll, worstCase } from "./runner.ts";
+import { ALL_SETTLED, ended, notNeeded, notReady, pending, requireKey, runAll, worstCase, type Trial } from "./runner.ts";
 import { buildImage, closeAll, onCtrlC, stop, stopping } from "./sandbox.ts";
 import { simulate, simulateLooks } from "./simulate.ts";
 import { LAYERS, SIZES, TYPES, QUALITY_TOOLS, type CheckResult, type Looks, type Quality, type RepoConfig, type RunRecord, type Setup, type Traits } from "./types.ts";
@@ -323,15 +323,26 @@ const commands: Record<string, () => Promise<void> | void> = {
         if (c.verdict !== "can't tell yet") done.set(c.setup, `against ${early} the answer is "${c.verdict}", from the look at ${c.look!.from} tasks`);
         else if (c.look!.next === null) done.set(c.setup, `its last look against ${early}, at ${looks!.lookAt.at(-1)} tasks, gave no answer, and more runs can't change that`);
       }
-      if (done.size === others.length) done.set(early, "every comparison with it is settled");
       return done;
     };
+    const compared = setups.filter((s) => s.name !== early);
+    const skip = (t: Trial, done = settled()) => (early === undefined ? undefined : notNeeded(t, early, compared, done, repo));
     if (early !== undefined) {
       say(`Stopping early: ${others.join(", ")} against ${early}, tested at ${looks!.lookAt.join(", ")} tasks that both have finished${looks!.tries === 1 ? "" : ` ${looks!.tries} tries of`}. A setup's runs end at its first clear answer, or at its last look.`);
     }
     const already = settled();
-    for (const [name, why] of already) say(`No runs with ${name}: ${why}`);
-    const trials = pending(ready, setups, repeats, loadRuns(), config, repo, early !== undefined).filter((t) => !already.has(t.setup.name));
+    // What's settled is said whether or not a run was left for it: it's why nothing runs.
+    const said = new Set<string>();
+    const tell = (line: string) => { if (!said.has(line)) say(line); said.add(line); };
+    if (early !== undefined) {
+      for (const [name, why] of already) tell(ended(name, why));
+      if (already.size === compared.length) tell(ended(early, ALL_SETTLED));
+    }
+    const trials = pending(ready, setups, repeats, loadRuns(), config, repo, early !== undefined).filter((t) => {
+      const why = skip(t, already);
+      if (why !== undefined) tell(why);
+      return why === undefined;
+    });
     if (trials.length === 0) return say("Nothing to run.");
     const worst = worstCase(trials, config);
     say(`${trials.length} runs: ${ready.length} tasks, setups ${setups.map((s) => s.name).join(", ")}, up to ${repeats} tries each.`);
@@ -339,7 +350,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     if (worst && (!flags.yes || flags["max-usd"] === undefined)) return say("\nNothing was run. To spend money, add --max-usd X --yes.");
     const maxUsd = worst ? number("max-usd", flags["max-usd"], 0.01) : 0;
     requireKey(trials);
-    const r = await runAll(trials, repo, config, maxUsd, say, undefined, undefined, settled);
+    const r = await runAll(trials, repo, config, maxUsd, say, undefined, undefined, skip);
     say(`\n${r.ran} of ${trials.length} runs done, $${r.spent.toFixed(2)} spent.${r.skipped ? ` ${r.skipped} not needed: their setup's answer was clear.` : ""}${r.stopped ? ` Stopped early: ${r.stopped}.` : ""}`);
     if (early !== undefined) say(`For the answers: compare ${early} ${others.join(" ")}`);
   },

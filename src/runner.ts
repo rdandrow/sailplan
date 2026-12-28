@@ -40,6 +40,23 @@ export function pending(tasks: readonly Task[], setups: readonly Setup[], repeat
   return tasksFirst ? trials : trials.sort((a, b) => a.repeat - b.repeat);
 }
 
+// Stopping early: why a run is no longer needed, or undefined. done: the setups whose
+// comparison with the baseline is settled, each with the reason. The baseline goes on while
+// any comparison is open, but not on a task that no setup still compared with it can run
+// (one older than its plugins): nothing would ever read that run.
+export const ended = (setup: string, why: string) => `No more runs with ${setup}: ${why}`;
+export const ALL_SETTLED = "every comparison with it is settled";
+
+export function notNeeded(t: Trial, baseline: string, others: readonly Setup[], done: ReadonlyMap<string, string>, repo: RepoConfig, cantRun: typeof unavailable = unavailable): string | undefined {
+  const name = t.setup.name;
+  const why = done.get(name);
+  if (why !== undefined) return ended(name, why);
+  if (name !== baseline) return undefined;
+  const open = others.filter((s) => !done.has(s.name));
+  if (open.length === 0) return ended(name, ALL_SETTLED);
+  return open.some((s) => !cantRun(s, t.task, repo)) ? undefined : `No run of ${t.task.id} with ${name}: no setup still compared with it can run that task`;
+}
+
 export const worstCase = (trials: readonly Trial[], c: SetupsConfig) => trials.filter((t) => t.setup.agent === "claude-code").length * c.perRunCapUsd;
 
 const redact = (text: string) => {
@@ -145,9 +162,9 @@ export function notLoaded(s: Setup, a: Pick<Attempt, "plugins">): string[] {
 export async function runAll(
   trials: readonly Trial[], repo: RepoConfig, c: SetupsConfig, maxUsd: number,
   say: (s: string) => void, one: typeof runTrial = runTrial, save: typeof appendRun = appendRun,
-  // Asked before each run: the setups that need no more runs, each with the reason. For
-  // stopping early, where the reason is the answer of a look fixed in advance.
-  settled: () => ReadonlyMap<string, string> = () => new Map(),
+  // Asked before each run: a line saying why it isn't needed, or undefined. For stopping
+  // early (notNeeded). Each different line is said once.
+  skip: (t: Trial) => string | undefined = () => undefined,
 ): Promise<{ spent: number; ran: number; skipped: number; stopped: string | null }> {
   let spent = 0, ran = 0, errors = 0;
   const told = new Set<string>();
@@ -156,10 +173,10 @@ export async function runAll(
   // otherwise be hidden by the good runs of the others, and go on being paid for.
   const errorsOf = new Map<string, number>();
   for (const t of trials) {
-    const why = settled().get(t.setup.name);
+    const why = skip(t);
     if (why !== undefined) {
-      if (!told.has(t.setup.name)) say(`No more runs with ${t.setup.name}: ${why}`);
-      told.add(t.setup.name);
+      if (!told.has(why)) say(why);
+      told.add(why);
       skips++;
       continue;
     }

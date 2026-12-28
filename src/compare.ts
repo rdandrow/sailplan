@@ -52,17 +52,20 @@ export function countedRuns(runs: readonly RunRecord[], a: string, b: string): R
 }
 
 // For looks: the tasks both setups have finished that many tries of, each with the runs that
-// count, in the order the tasks were finished. What a look reads must never change afterwards,
-// or reading it again would be one more look. So a task's first tries by time count and later
-// ones never do, and a task that finishes later can't get in front of one that's been read.
+// count, in the order the tasks were finished. runs: in the order they were saved, as loadRuns
+// gives them. What a look reads must never change afterwards, or reading it again would be
+// one more look. So a task's first tries to be saved count and later ones never do, and a
+// task that finishes later can't get in front of one that's been read. A run's start time
+// (at) won't do for that: of two run commands working at once, the one that began first
+// can save last.
 function finishedTasks(runs: readonly RunRecord[], a: string, b: string, tries: number): RunRecord[][] {
-  const finished = runs.filter((r) => (r.setup === a || r.setup === b) && r.outcome !== "error").sort((x, y) => x.at.localeCompare(y.at) || x.repeat - y.repeat);
-  return [...Map.groupBy(finished, (r) => JSON.stringify([r.repo, r.task]))].flatMap(([key, task]) => {
-    const [first, second] = [a, b].map((s) => task.filter((r) => r.setup === s).slice(0, tries)) as [RunRecord[], RunRecord[]];
+  const finished = runs.map((run, saved) => ({ run, saved })).filter(({ run: r }) => (r.setup === a || r.setup === b) && r.outcome !== "error");
+  return [...Map.groupBy(finished, ({ run: r }) => JSON.stringify([r.repo, r.task])).values()].flatMap((task) => {
+    const [first, second] = [a, b].map((s) => task.filter(({ run }) => run.setup === s).slice(0, tries)) as [typeof task, typeof task];
     if (first.length < tries || second.length < tries) return [];
     const counted = [...first, ...second];
-    return [{ key, counted, done: counted.map((r) => r.at).sort().at(-1)! }];
-  }).sort((x, y) => x.done.localeCompare(y.done) || x.key.localeCompare(y.key)).map((t) => t.counted);
+    return [{ counted: counted.map((c) => c.run), done: Math.max(...counted.map((c) => c.saved)) }];
+  }).sort((x, y) => x.done - y.done).map((t) => t.counted);
 }
 
 // The share of ALPHA each look may spend. They add up to 1, so the chance of a wrong claim at

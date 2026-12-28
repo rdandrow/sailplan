@@ -25,8 +25,9 @@ published (`CLAUDE.md` rule 4).
      shares stopped far-apart setups a little sooner and cut "no real difference" from 71%
      to 48%.
    - A look must read data that never changes afterwards, or reading it again is one more
-     look nobody counted. Fix the order (by when a task was finished) and the number of
-     tries, so a later run can't get into an earlier look.
+     look nobody counted. Fix the order (by when a result was saved, not when its run
+     began: two commands can overlap) and the number of tries, so a later run can't get
+     into an earlier look.
    - Count every comparison named, from the first look on. A count that grows as setups get
      enough tasks tests the late ones at a level the earlier looks never allowed for.
    - Say which look's answer stands when two looks disagree, and simulate that rule.

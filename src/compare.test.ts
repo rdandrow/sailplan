@@ -160,7 +160,9 @@ test("a look counts a task once both setups have finished the fixed number of tr
   const late = [run("cheap", 0, 1, 0, "fail"), run("cheap", 0, 2, 0, "fail"), run("kit", 0, 1, 0)];
   const before = compareRuns([...late, ...eight], "cheap", ["kit"], policy, looks)[0]!;
   assert.deepEqual([before.tasks, before.both, before.look?.finished], [8, 8, 8]);
-  const after = compareRuns([...late, ...eight, run("kit", 0, 2, 30)], "cheap", ["kit"], policy, looks)[0]!;
+  // It was saved last, though it began first: another run command, working at the same time.
+  // A run's place is where it was saved, since its start time could put it into a look already read.
+  const after = compareRuns([...late, ...eight, run("kit", 0, 2, 0)], "cheap", ["kit"], policy, looks)[0]!;
   assert.deepEqual([after.tasks, after.both, after.look?.finished], [8, 8, 9], "the look at 8 still reads the same 8");
   // A broken try isn't a finished one, and a third try is never read.
   const third = compareRuns([...eight, ...eight.filter((r) => r.setup === "kit" && r.repeat === 1).map((r) => ({ ...r, repeat: 3, at: "2026-01-02T00:00:00.000Z", outcome: "fail" as const }))], "cheap", ["kit"], policy, looks)[0]!;

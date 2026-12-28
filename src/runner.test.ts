@@ -18,7 +18,7 @@ const config = await import("./config.ts");
 const { mine } = await import("./mine.ts");
 const { exportCommit, overlayTar } = await import("./sandbox.ts");
 const { existingTests, recordCheck, solutionPatch } = await import("./grade.ts");
-const { notReady, pending, runAll, worstCase } = await import("./runner.ts");
+const { notNeeded, notReady, pending, runAll, worstCase } = await import("./runner.ts");
 
 const repo = { ...baseRepo, path: join(root, "app") };
 put("config/repos/app.Dockerfile", "FROM scratch\n");
@@ -83,6 +83,22 @@ const runWith = async (results: Partial<RunRecord>[], maxUsd: number) => {
   return { ...r, saved: saved.length };
 };
 
+test("stopping early, a run is needed only while a comparison can still use it", () => {
+  const [cheap, strong, kit] = [agents[0]!, agents[1]!, { ...agents[1]!, name: "kit" }];
+  const old = { ...task, id: "pr-0" };
+  // The kit can't run a task older than its plugins.
+  const cantRun = (s: { name: string }, t: { id: string }) => (s.name === "kit" && t.id === "pr-0" ? "it's older than the plugins" : null);
+  const why = (setup: typeof cheap, t: typeof task, done: [string, string][]) => notNeeded({ task: t, setup, repeat: 1 }, "cheap", [strong, kit], new Map(done), repo, cantRun);
+  assert.equal(why(strong, task, []), undefined);
+  assert.equal(why(strong, task, [["strong", "the answer is in"]]), "No more runs with strong: the answer is in");
+  assert.equal(why(kit, task, [["strong", "the answer is in"]]), undefined);
+  // The baseline goes on while anything is open, but not on a task nothing open can run.
+  assert.equal(why(cheap, task, [["strong", "the answer is in"]]), undefined);
+  assert.equal(why(cheap, old, []), undefined, "strong is still open, and can run it");
+  assert.equal(why(cheap, old, [["strong", "the answer is in"]]), "No run of pr-0 with cheap: no setup still compared with it can run that task");
+  assert.equal(why(cheap, task, [["strong", "a"], ["kit", "b"]]), "No more runs with cheap: every comparison with it is settled");
+});
+
 test("spending never passes the limit, even if every run costs its cap", async () => {
   assert.equal(worstCase(trials, setups), 50);
   const r = await runWith([{ costUsd: 5 }], 12);
@@ -95,7 +111,10 @@ test("a setup whose comparison is settled gets no more runs, and the others go o
   const said: string[] = [];
   const ran: string[] = [];
   // Asked before every run: strong is settled once it has run twice, and then cheap is too.
-  const settled = () => new Map(ran.filter((s) => s === "strong").length < 2 ? [] : ran.length < 6 ? [["strong", "its answer is clear"]] : [["strong", "its answer is clear"], ["cheap", "nothing is left to compare"]]);
+  const settled = (t: { setup: { name: string } }) => {
+    const done = new Map(ran.filter((s) => s === "strong").length < 2 ? [] : ran.length < 6 ? [["strong", "its answer is clear"]] : [["strong", "its answer is clear"], ["cheap", "nothing is left to compare"]]);
+    return done.has(t.setup.name) ? `No more runs with ${t.setup.name}: ${done.get(t.setup.name)}` : undefined;
+  };
   const r = await runAll(trials, repo, setups, 100, (s) => said.push(s), async (t) => { ran.push(t.setup.name); return record({ costUsd: 1 }); }, () => {}, settled);
   assert.deepEqual(ran, ["cheap", "strong", "cheap", "strong", "cheap", "cheap"]);
   assert.deepEqual(r, { spent: 6, ran: 6, skipped: 4, stopped: null });
@@ -342,7 +361,7 @@ test("the looks fixed in config decide what compare says and which runs a stop-e
   assert.match(settled, /strong against cheap: no real difference\n  Over 2 tasks, the real gap is shown to be under 95 points either way\.\n  Tested at 1 of 2 looks fixed in advance \(at 2, 3 tasks\); this answer is from the one at 2\./);
   assert.match(settled, /is wrong is at most about 5%, over all 2 looks\./);
   const stopped = run("--stop-early", "cheap");
-  assert.match(stopped, /No runs with strong: against cheap the answer is "no real difference", from the look at 2 tasks\nNo runs with cheap: every comparison with it is settled\nNothing to run\./);
+  assert.match(stopped, /No more runs with strong: against cheap the answer is "no real difference", from the look at 2 tasks\nNo more runs with cheap: every comparison with it is settled\nNothing to run\./);
   // Without the flag the same command still plans the run that's left.
   assert.match(run(), /^1 runs: 3 tasks/);
 
@@ -362,7 +381,7 @@ test("the looks fixed in config decide what compare says and which runs a stop-e
   add(three[2]!, "cheap", 4, "fail");
   add(three[2]!, "strong", 5);
   assert.match(cli("compare", "cheap", "strong"), /strong against cheap: can't tell yet\n  No answer: it solved more of the 3 tasks, but a split like this could still be chance\. That was the last look, so more runs can't change this\./);
-  assert.match(run("--stop-early", "cheap", "--repeats", "1"), /No runs with strong: its last look against cheap, at 3 tasks, gave no answer, and more runs can't change that\nNo runs with cheap: every comparison with it is settled\nNothing to run\./);
+  assert.match(run("--stop-early", "cheap", "--repeats", "1"), /No more runs with strong: its last look against cheap, at 3 tasks, gave no answer, and more runs can't change that\nNo more runs with cheap: every comparison with it is settled\nNothing to run\./);
 
   // What a choice of looks would save, before it's fixed: the looks beside one test at the last.
   assert.match(cli("simulate", "--look-at", "50,40"), /^--look-at must list whole numbers of tasks, each larger than the one before/);
