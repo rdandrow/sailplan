@@ -27,6 +27,9 @@ helps one, and the results then measure the instruction, not the setups.
      problem. To find out, run the starting code's own tests with the real change applied:
      `check` doesn't, because it puts the PR's tests in first. Don't ask for them to be
      updated: that's never graded, and a run that hits its limits fails without being graded.
+     Then look for the opposite: a graded test whose mock allows only one way of doing it (a
+     fake cache with only `remember()`). That line tells an agent to leave such a test failing,
+     so name the call it needs. PR 113 failed two setups this way.
 
    `data/tasks/rd-blog/pr-126/instruction.md` is the model: numbered parts, each the
    behavior and the names the tests rely on. Keep `type`, `size` and `layer` in

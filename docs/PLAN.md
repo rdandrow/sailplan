@@ -4,8 +4,9 @@
 same for coding agents: it picks the setup that suits the task.*
 
 Status: **steps 0 to 6 done** (2026-12-23), and the flaky test is out of the grading
-(2026-12-26). Step 7 waits for the pilot. Next is the owner's list in **Before the first
-paid run**. No paid step starts, and no model is called, until the owner says so.
+(2026-12-26). The first 14 paid runs were made on the 5.5 models (2026-12-27) and are set aside.
+Next is the pilot on the 5.6 models (**Paid runs**, B); step 7 waits for it. No paid step starts
+until the owner says so.
 
 ## The question
 
@@ -44,7 +45,8 @@ Mining, checking, the sandbox, grading, `recommend`, `plan`, `compare`, `backtes
 "try cheap first" estimates), `simulate`, and quality checks beside the results.
 Setups can load plugins, instructions, settings and the repo's own `.claude` files, and
 `sonnet-kit` is set up as decisions 1 and 3 describe. Seven tasks pass their checks, and
-five have a finished instruction: PRs 38, 107, 112, 113 and 126. No real agent has run.
+five have a finished instruction: PRs 38, 107, 112, 113 and 126.
+Real agents have made 14 runs, all on the 5.5 models.
 
 ## Decisions
 
@@ -53,7 +55,7 @@ five have a finished instruction: PRs 38, 107, 112, 113 and 126. No real agent h
 | 1 | Test the kit **as it was just before work on each PR began** (step 2 says how that's found) | The kit's lessons come from real work, probably including these PRs. Today's kit could hold hints |
 | 2 | **Calibrate first**: one task, three setups, $10 cap for each run, $30 at most. Then one cap for every setup | Hitting the cap counts as a failure, and the kit does more work in each run |
 | 3 | The kit setup is **Sonnet plus all five plugins**, compared with plain Sonnet | It's what `rd-blog` uses, and only the kit differs: every enabled setup gets the repo's own `.claude` files (decided 2026-12-16) |
-| 4 | Pay for runs with the **monthly API credits** in the owner's Claude Ultra plan, through an API key | $200 a month covers the pilot's $140 ceiling and leaves the plan's weekly usage alone |
+| 4 | Pay for runs with the **monthly API credits** in the owner's Claude Ultra plan, through an API key | $200 a month covers the $140 ceiling of a pilot with one try each (B says what 5 tries can cost) and leaves the plan's weekly usage alone |
 | 5 | Quality checks are shown beside the pass rate and **don't change the pick** | Nobody has shown yet that they predict anything |
 | 6 | The name is **Sailplan**: one word, and `sailplan` for the repo, package and command | It describes picking a setup to suit the conditions. Free on npm and PyPI on 2026-12-15. A company called SailPlan makes software for shipping fleets. Trademarks weren't checked. Loadline was dropped because it sounds like load testing |
 | 7 | Start with a **git repo whose first commit is v1**, renamed, with the usual project files | So every later change can be reviewed and undone |
@@ -198,7 +200,9 @@ the same $200. Check the page again before linking.
 Every ceiling below is the most the runs could use, not an estimate, and comes out of the
 monthly credit.
 
-Before any run with `--repeats` above 1, do the follow-up on repeats (**Follow-ups**, below).
+Before relying on `recommend` or `backtest` for runs with `--repeats` above 1, do the follow-up
+on repeats (**Follow-ups**, below). B's pilot on the 5.6 models goes ahead of it, by the
+owner's decision.
 
 **A. Calibration.** PR 126 with Sonnet, Opus and Sonnet with the kit: 3 runs, **$30 at
 most**. It's the one ready task where all five quality checks apply.
@@ -208,10 +212,35 @@ most**. It's the one ready task where all five quality checks apply.
 
 Also check that the 30-minute limit is long enough, and that the kit's skills were used.
 
+*Found 2026-12-26, on the 5.5 models:* the three runs cost $0.18 to $1.13 and took 0.9 to 3.4
+minutes, so the cap and the time limit are far off. The kit's plugins loaded, and none of its
+skills was used. The setups then moved to the 5.6 models, and Claude Code to a version that
+knows them, which sets these runs aside. So A is run again.
+
 **B. Pilot.** Five tasks with Sonnet and Opus, and four with the kit: 14 runs once each. At
 a $10 cap that is **$140 at most, including calibration**, so it fits in one month's credit
-if little else uses it. Otherwise, split it over two billing cycles. What runs really cost isn't
-known until A. If A shows a lower cap is safe, lowering it means repeating A's three runs.
+if little else uses it. Otherwise, split it over two billing cycles. If A shows a lower cap
+is safe, lowering it means repeating A's three runs.
+
+*Found 2026-12-27, on the 5.5 models:* all 14 runs finished, none broke, and they cost $9.88
+together. Four failed. Two were PR 113, where `opus` and `sonnet-kit` broke the same test that
+the starting code already had, about the warning the blog cache logs. That test's fake cache has
+only `remember()`, and both replaced it with `get()` and `put()`. Both saw the test fail and left
+it, because the instruction says to leave tests whose mocks lack something the change needs. So
+the task was at fault: the instruction now says to keep `remember()`. The name `CachesBlogData`
+is back in its heading too, by the owner's decision, but both had found that file without it. The
+other two were the agent's fault, both `sonnet`: in PR 38 it gave a route a name that Fortify
+already uses, which broke the build, and in PR 126 its caches weren't cleared when a user was
+renamed through the same object that created it. No kit skill was used in any of the four kit
+runs. Five tasks are not enough evidence to compare the setups.
+
+*Decided 2026-12-27:* the pilot on the 5.6 models runs with 5 tries of each task and setup, 70
+runs, on credit that expires that day. At the $10 cap that is **$700 at most**, more than a
+month's credit, so `--max-usd` has to be set to what the credit holds: no run starts that could
+pass it. The limit counts only the command it's given to. A pilot started again picks up where it
+stopped but counts from $0, so lower `--max-usd` to the credit that's left each time. The pilot is
+ahead of the follow-up on repeats, which is now due before `recommend` or `backtest` is relied on. `compare` already
+evens tries out.
 
 *The question:* do real PRs make fair tasks, and what does a run cost? Read every failure in
 `work/runs/` and decide whether the agent or the task was at fault.
@@ -258,7 +287,7 @@ read anything before publishing it.
 | **Second repo**: `qa-evidence-toolkit` | The pilot passes B's "go on" test | **Required for an answer about the kit.** Up to 19 candidate PRs, mostly features. First count how many are newer than the kit |
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
-| **Repeats in `recommend` and `backtest`** | Before any run uses `--repeats` above 1, and as soon as two setups have different numbers of finished tries on a task (a broken try run again does it) | They call a task solved when most tries pass, however many each setup had, so a setup with more tries is held to a different standard: with invented runs, a setup whose first try passed and second failed showed "helps" in `compare` and 0 solved in `backtest`. `compare` evens the tries out (`countedRuns` in `src/compare.ts`); make these two do the same, through the `claim-change` skill, then take the limit out of the README |
+| **Repeats in `recommend` and `backtest`** | Before `recommend` or `backtest` is relied on for runs with repeats, which B's pilot on the 5.6 models has, and as soon as two setups have different numbers of finished tries on a task (a broken try run again does it) | They call a task solved when most tries pass, however many each setup had, so a setup with more tries is held to a different standard: with invented runs, a setup whose first try passed and second failed showed "helps" in `compare` and 0 solved in `backtest`. `compare` evens the tries out (`countedRuns` in `src/compare.ts`); make these two do the same, through the `claim-change` skill, then take the limit out of the README |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |

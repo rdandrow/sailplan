@@ -21,7 +21,8 @@
   `RuntimeException` whose message contains `could not be stored`.
 - When replacing an image, a failed upload must leave the current image in place.
 
-**Home page cache** (`BlogPostService::getLandingPageData()` and `getRecentPosts()`)
+**Home page cache** (`CachesBlogData`, read through `BlogPostService::getLandingPageData()`
+and `getRecentPosts()`)
 
 - A scheduled post must appear in the cached lists (recent, featured, tags, authors) as
   soon as its publish time arrives, not up to an hour later. A read right after that time
@@ -29,6 +30,9 @@
   the next scheduled post.
 - With nothing scheduled sooner, values are still cached for the full hour. Unpublished
   drafts don't shorten it. A cache hit must not query `blog_posts`.
+- Keep reading and storing these values with the cache's own `remember()`, on the tagged
+  cache where tags are supported. Its expiry can be any kind that `remember()` accepts. If
+  it throws, the value is still built and the same warning is logged, with that exception.
 
 **Create page** (`Admin/BlogPosts/Create.vue`)
 

@@ -3,9 +3,9 @@
 **Which agent setup should do this task?** An answer from measured results on your own
 repos, or "not enough evidence" when there aren't enough.
 
-> Status: **v1, not yet run with real agents.** The whole pipeline works and is tested,
-> but no model has been called, so there are no findings yet and every recommendation is
-> currently "not enough evidence".
+> Status: **v1, first runs made.** The whole pipeline works and is tested. 14 paid runs, on
+> models the setups have since moved on from, showed that it works with real agents. They're too
+> few to compare setups, so every recommendation is currently "not enough evidence".
 
 ## How it works
 
@@ -38,9 +38,9 @@ with plugins reads them from a local clone (`../agent-skills-kit` for `sonnet-ki
 
 ## Running it for real (this uses paid API calls)
 
-**Not yet:** [docs/PLAN.md](docs/PLAN.md) has work to finish first, and starts with a small
-calibration run. **Before the first paid run** there says when to create the API key and
-how a Claude plan's monthly credits can cover it. The command will look like this:
+[docs/PLAN.md](docs/PLAN.md) says which runs come next and what each can cost. **Before the
+first paid run** there says how to create the API key and how a Claude plan's monthly credits
+can cover it. The command looks like this:
 
 ```sh
 npm run sailplan -- run --repo rd-blog --task pr-126 --max-usd 30 --yes

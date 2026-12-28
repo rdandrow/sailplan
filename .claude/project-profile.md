@@ -26,7 +26,7 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   - Files the tool writes and reads back: `data/tasks/<repo>/<id>/task.yaml` (`Task`) and
     `check.json` (`CheckResult`), and `data/runs.jsonl` (`RunRecord`, one JSON object a
     line, only ever added to; a run is added once graded and again with its quality, and
-    `loadRuns` keeps the last; no paid run has made one yet). `check.json` and
+    `loadRuns` keeps the last). `check.json` and
     `runs.jsonl` are read without checking their fields, so a new field is missing from
     older ones
   - Output other programs can read: `recommend --json` (built in `src/cli.ts`; no doc or
@@ -168,6 +168,8 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   - A task's instruction: run the starting code's own tests with the real change applied, and
     grade the real change with one edit for each thing the instruction was made to say. PR 7's
     audit found 22 visible tests broken where the PR said four
+  - A cause given for a failed run: read its patch, its grading log and what the agent said about
+    the failing test. PR 8's audit found an instruction reworded for a cause that wasn't the one
 - **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
   path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
 - **Report:** chat only. Posting it as a PR comment headed "Audit report" needs the
