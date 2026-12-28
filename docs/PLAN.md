@@ -221,10 +221,14 @@ is safe, lowering it means repeating A's three runs.
 
 *Found 2026-12-27, on the 5.5 models:* all 14 runs finished, none broke, and they cost $9.88
 together. Four failed. Two were PR 113, where `opus` and `sonnet-kit` broke the same test that
-the starting code already had, about the warning the blog cache logs. The review of that
-instruction had said that taking the name `CachesBlogData` out of its heading could lead
-there. The name is back, by the owner's decision. No kit skill was used in any of the four
-kit runs. Five tasks are not enough evidence to compare the setups.
+the starting code already had, about the warning the blog cache logs. That test's fake cache has
+only `remember()`, and both replaced it with `get()` and `put()`. Both saw the test fail and left
+it, because the instruction says to leave tests whose mocks lack something the change needs. So
+the task was at fault: the instruction now says to keep `remember()`. The name `CachesBlogData`
+is back in its heading too, by the owner's decision, but both had found that file without it. The
+other two were the agent's fault, both `sonnet`: in PR 38 it gave a route a name already in use,
+which broke the build, and in PR 126 it failed four tests of clearing caches when a user changes.
+No kit skill was used in any of the four kit runs. Five tasks are not enough evidence to compare the setups.
 
 *Decided 2026-12-27:* the pilot on the 5.6 models runs with 5 tries of each task and setup, 70
 runs, on credit that expires that day. That is ahead of the follow-up on repeats, which is

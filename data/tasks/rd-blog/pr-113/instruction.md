@@ -30,6 +30,9 @@ and `getRecentPosts()`)
   the next scheduled post.
 - With nothing scheduled sooner, values are still cached for the full hour. Unpublished
   drafts don't shorten it. A cache hit must not query `blog_posts`.
+- Keep reading and storing these values with the cache's own `remember()`, on the tagged
+  cache where tags are supported. Its expiry can be any kind that `remember()` accepts. If
+  it throws, the value is still built and the same warning is logged, with that exception.
 
 **Create page** (`Admin/BlogPosts/Create.vue`)
 

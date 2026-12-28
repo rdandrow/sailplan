@@ -168,6 +168,8 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   - A task's instruction: run the starting code's own tests with the real change applied, and
     grade the real change with one edit for each thing the instruction was made to say. PR 7's
     audit found 22 visible tests broken where the PR said four
+  - A cause given for a failed run: read its patch, its grading log and what the agent said about
+    the failing test. PR 8's audit found an instruction reworded for a cause that wasn't the one
 - **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
   path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
 - **Report:** chat only. Posting it as a PR comment headed "Audit report" needs the
