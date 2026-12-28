@@ -237,8 +237,9 @@ runs. Five tasks are not enough evidence to compare the setups.
 *Decided 2026-12-27:* the pilot on the 5.6 models runs with 5 tries of each task and setup, 70
 runs, on credit that expires that day. At the $10 cap that is **$700 at most**, more than a
 month's credit, so `--max-usd` has to be set to what the credit holds: no run starts that could
-pass it, and one started again later picks up where it stopped. That is ahead of the follow-up
-on repeats, which is now due before `recommend` or `backtest` is relied on. `compare` already
+pass it. The limit counts only the command it's given to. A pilot started again picks up where it
+stopped but counts from $0, so lower `--max-usd` to the credit that's left each time. The pilot is
+ahead of the follow-up on repeats, which is now due before `recommend` or `backtest` is relied on. `compare` already
 evens tries out.
 
 *The question:* do real PRs make fair tasks, and what does a run cost? Read every failure in
