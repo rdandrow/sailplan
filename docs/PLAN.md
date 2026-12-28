@@ -45,8 +45,8 @@ Mining, checking, the sandbox, grading, `recommend`, `plan`, `compare`, `backtes
 "try cheap first" estimates), `simulate`, and quality checks beside the results.
 Setups can load plugins, instructions, settings and the repo's own `.claude` files, and
 `sonnet-kit` is set up as decisions 1 and 3 describe. Seven tasks pass their checks, and
-five have a finished instruction: PRs 38, 107, 112, 113 and 126. Real agents have made 14 runs, all on
-the 5.5 models.
+five have a finished instruction: PRs 38, 107, 112, 113 and 126.
+Real agents have made 14 runs, all on the 5.5 models.
 
 ## Decisions
 
@@ -201,8 +201,8 @@ Every ceiling below is the most the runs could use, not an estimate, and comes o
 monthly credit.
 
 Before relying on `recommend` or `backtest` for runs with `--repeats` above 1, do the follow-up
-on repeats (**Follow-ups**, below). B's pilot on the 5.6 models goes
-ahead of it, by the owner's decision.
+on repeats (**Follow-ups**, below). B's pilot on the 5.6 models goes ahead of it, by the
+owner's decision.
 
 **A. Calibration.** PR 126 with Sonnet, Opus and Sonnet with the kit: 3 runs, **$30 at
 most**. It's the one ready task where all five quality checks apply.
@@ -229,15 +229,17 @@ only `remember()`, and both replaced it with `get()` and `put()`. Both saw the t
 it, because the instruction says to leave tests whose mocks lack something the change needs. So
 the task was at fault: the instruction now says to keep `remember()`. The name `CachesBlogData`
 is back in its heading too, by the owner's decision, but both had found that file without it. The
-other two were the agent's fault, both `sonnet`: in PR 38 it gave a route a name already in use,
-which broke the build, and in PR 126 it failed four tests of clearing caches when a user changes.
-No kit skill was used in any of the four kit runs. Five tasks are not enough evidence to compare the setups.
+other two were the agent's fault, both `sonnet`: in PR 38 it gave a route a name that Fortify
+already uses, which broke the build, and in PR 126 its caches weren't cleared when a user was
+renamed through the same object that created it. No kit skill was used in any of the four kit
+runs. Five tasks are not enough evidence to compare the setups.
 
 *Decided 2026-12-27:* the pilot on the 5.6 models runs with 5 tries of each task and setup, 70
 runs, on credit that expires that day. At the $10 cap that is **$700 at most**, more than a
 month's credit, so `--max-usd` has to be set to what the credit holds: no run starts that could
-pass it, and one started again later picks up where it stopped. That is ahead of the follow-up on repeats, which is
-now due before `recommend` or `backtest` is relied on. `compare` already evens tries out.
+pass it, and one started again later picks up where it stopped. That is ahead of the follow-up
+on repeats, which is now due before `recommend` or `backtest` is relied on. `compare` already
+evens tries out.
 
 *The question:* do real PRs make fair tasks, and what does a run cost? Read every failure in
 `work/runs/` and decide whether the agent or the task was at fault.
