@@ -273,7 +273,7 @@ compare the setups.
   because the instruction says to leave tests whose mocks lack something the change needs: the same
   trap as PR 113's on the 5.5 models. The instruction isn't changed yet (**Follow-ups**, below).
 - **The kit's skills are used now.** 19 of the 20 `sonnet-kit` runs used `kit-dev:work-step`, and
-  15 used `code-review`. On the four tasks both did, a `sonnet-kit` run cost $1.08 on average
+  2 used `kit-testing:review-tests`. On the four tasks both did, a `sonnet-kit` run cost $1.08 on average
   and a `sonnet` run $0.63.
 - **The cap and the time limit are far off.**
 
