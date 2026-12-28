@@ -17,6 +17,19 @@ published (`CLAUDE.md` rule 4).
    doesn't depend on who passed. A method that eases later tests once earlier ones pass
    (Holm's) is safe only when one kind of claim is made: beside a second kind, the eased
    share comes on top of what that kind spends.
+
+   **When the data is looked at more than once** (`stopEarly`, `atLooks` in
+   `src/compare.ts`):
+   - Fix the looks before the runs, in config, and give each a share of the budget that
+     adds up to all of it. Measure what a way of sharing costs before choosing it: equal
+     shares stopped far-apart setups a little sooner and cut "no real difference" from 71%
+     to 48%.
+   - A look must read data that never changes afterwards, or reading it again is one more
+     look nobody counted. Fix the order (by when a task was finished) and the number of
+     tries, so a later run can't get into an earlier look.
+   - Count every comparison named, from the first look on. A count that grows as setups get
+     enough tasks tests the late ones at a level the earlier looks never allowed for.
+   - Say which look's answer stands when two looks disagree, and simulate that rule.
 4. **Simulate the error rate, and make it a test.** Use invented results with known pass
    rates and a fixed seed, and count a trial as wrong if any claim in it is false. Cover:
    - every claim at the edge where it becomes false: equal rates, and gaps of exactly the
@@ -25,17 +38,20 @@ published (`CLAUDE.md` rule 4).
      intervals are too narrow there, so back them with an exact test
    - setups with different numbers of tries on a task
    - several comparisons at once, with some equal and some at the margin
+   - with looks: the runs stopped at the first claim, and the runs made anyway, each trial
+     wrong if either is; looks close together around 25 to 60 tasks, and far apart
    - from 10 to 800 tasks: the worst rate is often in the middle, and for one equal setup
      beside others at the margin it was at 500 to 800
 
    The test allows 5% plus what chance adds over its trials. Then run once with several
    times the trials, and put the worst rate in the PR.
 5. **Simulate the power too**: how often it finds a real gap. A test that never claims
-   anything passes step 4.
+   anything passes step 4. For stopping early, also how many tasks are run before it stops,
+   beside one test at the last look (`simulateLooks` in `src/simulate.ts`).
 6. **Check formulas against a published value**, not one this code produced.
 7. **Word it so it can't be read as more than it is.** Say how many tasks, the range, and
    how many comparisons. A range printed beside a claim is a claim too: say what it
-   covers. A range that leaves out 0 beside "can't tell yet" looks like a
+   covers, and with looks that stopping on a clear result overstates it. A range that leaves out 0 beside "can't tell yet" looks like a
    contradiction, so read the real output with invented results (the profile's **Run →
    Quirks** says how). Label a number no test stands behind, such as a cost gap, as measured
    only.

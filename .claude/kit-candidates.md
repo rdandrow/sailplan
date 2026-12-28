@@ -84,3 +84,34 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   it too, so work cut short can be read as a finished result. Evidence: Sailplan plan step 4.
   A second-signal "quit now" handler passed its tests and would have quit on every first
   Ctrl-C under npm, before recording what a paid run cost. `/code-review` found it.
+- KC-9 [open] 2026-12-28 (new: kit-testing:statistical-claims): Adds to KC-5, for code that
+  reads its results more than once and may stop on them (interim looks at an A/B test or an
+  eval). Three things broke or nearly did, none of them in the formula: what a look reads
+  must never change afterwards (fix the order and the number of repeats), or reading it
+  again is a look nobody counted; a count of comparisons that grows as groups get enough
+  data tests the late ones at a level the earlier looks never paid for; and the simulation
+  has to cover both stopping at the first claim and going on anyway, since the two give
+  different answers from the same data. Lives here in `.claude/skills/claim-change/` step 3.
+  Evidence: Sailplan plan step 7. Each was found while designing, by asking what happens
+  when a paid run is repeated, added to, or continued after a claim.
+- KC-10 [open] 2026-12-28 (kit-dev:work-step): The rule "measure options against a limit
+  before offering them" should cover a choice between methods too: run each on invented data
+  and put the numbers in the question. Evidence: Sailplan plan step 7. Two ways to share an
+  error budget were both provably safe; a 40-line scratch simulation showed one cut the
+  answer the project most needs from 71% to 48%, which the owner could then choose on.
+- KC-11 [open] 2026-12-28 (kit-testing:review-tests): In the mutation step, mutate the thin
+  code that connects a tested function to its command or route as well (which argument is
+  passed on, which branch prints), with an end-to-end test as the one that must fail.
+  Evidence: Sailplan plan step 7. Of 30 mutations the one survivor was in the command, a
+  branch that ends paid runs when no look is left; every mutation of the library was caught.
+- KC-12 [open] 2026-12-28 (kit-dev:work-step): Step 4 should say to time a new test that
+  simulates or loops, and trim it before the baseline, and to update the profile's CI time
+  when the suite's changes. Evidence: Sailplan plan step 7. The first grid of simulated
+  cases added 74 seconds to a 40-second suite; choosing which cases each set of looks needed
+  brought that to 27 with the same edges covered.
+- KC-13 [open] 2026-12-28 (new: kit-dev:format-change): A repo with files it reads back, and
+  no version in them, needs a procedure for adding a field: what a file without it means,
+  whether it belongs in a hash that sets stored results aside, checks and refused unknown
+  keys for hand-written config, a test of the example in the file. Lives here as
+  `.claude/skills/format-change/`. Evidence: Sailplan plan step 7 added a config key, and
+  the profile's only rule for a changed field was "ask".
