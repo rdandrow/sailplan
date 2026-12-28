@@ -6,7 +6,8 @@ same for coding agents: it picks the setup that suits the task.*
 Status: **steps 0 to 6 done** (2026-12-23), and the flaky test is out of the grading
 (2026-12-26). The first 14 paid runs were made on the 5.5 models (2026-12-27) and are set aside.
 The pilot on the 5.6 models is done (2026-12-28) and passes its "go on" test (**Paid runs**, B).
-Next is step 7. No paid step starts until the owner says so.
+Next is step 7. The second repo (**Follow-ups**) is now due too. No paid step starts until the
+owner says so.
 
 ## The question
 
