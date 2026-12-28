@@ -5,8 +5,9 @@ same for coding agents: it picks the setup that suits the task.*
 
 Status: **steps 0 to 6 done** (2026-12-23), and the flaky test is out of the grading
 (2026-12-26). The first 14 paid runs were made on the 5.5 models (2026-12-27) and are set aside.
-Next is the pilot on the 5.6 models (**Paid runs**, B); step 7 waits for it. No paid step starts
-until the owner says so.
+The pilot on the 5.6 models is done (2026-12-28) and passes its "go on" test (**Paid runs**, B).
+Next is step 7. The second repo (**Follow-ups**) is now due too. No paid step starts until the
+owner says so.
 
 ## The question
 
@@ -46,7 +47,7 @@ Mining, checking, the sandbox, grading, `recommend`, `plan`, `compare`, `backtes
 Setups can load plugins, instructions, settings and the repo's own `.claude` files, and
 `sonnet-kit` is set up as decisions 1 and 3 describe. Seven tasks pass their checks, and
 five have a finished instruction: PRs 38, 107, 112, 113 and 126.
-Real agents have made 14 runs, all on the 5.5 models.
+Real agents have made 84 runs: 14 on the 5.5 models, set aside, and 70 on the 5.6 models.
 
 ## Decisions
 
@@ -248,6 +249,35 @@ evens tries out.
 *Go on if* at least 4 of 5 tasks are fair, broken runs are rare, and the cost per run is one
 worth paying 100 times.
 
+*Found 2026-12-28, on the 5.6 models:* all 70 runs finished and none broke. They cost $78.04
+together. This is described, not tested for chance: five tasks are not enough evidence to
+compare the setups.
+
+| Setup | Tries passed | Cost of a run | Longest run |
+|---|---|---|---|
+| `sonnet` | 25 of 25 | $0.44 to $0.78 | 4.9 min |
+| `opus` | 25 of 25 | $0.82 to $2.33 | 7.1 min |
+| `sonnet-kit` | 19 of 20 | $0.77 to $1.44 | 8.2 min |
+
+- **The "go on" test passes.** Every setup solved every task it was given, no run broke, and one
+  try of a task with all three setups costs about $3.30. Four of the five tasks are fair even with
+  PR 112 counted as unfair (see the one failure, below).
+- **These tasks are too easy to tell the setups apart.** 69 of 70 tries passed, so more tries on
+  them would show nothing. C needs tasks that some setup fails, not only more tasks.
+- **Tries mostly agree.** Of the 14 pairs of task and setup, one had tries that disagreed.
+- **The one failure was the task's fault.** It was PR 112 with `sonnet-kit`, try 3; the other four
+  tries passed. The log doesn't name the test (**Follow-ups**, below), so the saved patch was graded
+  again, twice, with the same result: `EditConflict.test.ts`, "does the same when the form uploads
+  an image", which the starting code passed. To show the server's errors after an image upload, the
+  patch calls `form.setError()`, which that test's fake form doesn't have. With that one line
+  setting the errors directly instead, all 429 tests pass. The agent saw the test fail and left it,
+  because the instruction says to leave tests whose mocks lack something the change needs: the same
+  trap as PR 113's on the 5.5 models. The instruction isn't changed yet (**Follow-ups**, below).
+- **The kit's skills are used now.** 19 of the 20 `sonnet-kit` runs used `kit-dev:work-step`, and
+  2 used `kit-testing:review-tests`. On the four tasks both did, a `sonnet-kit` run cost $1.08 on average
+  and a `sonnet` run $0.63.
+- **The cap and the time limit are far off.**
+
 **C. Enough tasks to say something.** From `simulate` (invented data, 10-point margin):
 
 | If the truth is | Tasks for a "supported" answer most of the time |
@@ -288,6 +318,8 @@ read anything before publishing it.
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
 | **Repeats in `recommend` and `backtest`** | Before `recommend` or `backtest` is relied on for runs with repeats, which B's pilot on the 5.6 models has, and as soon as two setups have different numbers of finished tries on a task (a broken try run again does it) | They call a task solved when most tries pass, however many each setup had, so a setup with more tries is held to a different standard: with invented runs, a setup whose first try passed and second failed showed "helps" in `compare` and 0 solved in `backtest`. `compare` evens the tries out (`countedRuns` in `src/compare.ts`); make these two do the same, through the `claim-change` skill, then take the limit out of the README |
+| **Name the tests that failed** in the log | Before the next paid runs | The log of a grading shows which PHP tests failed, but for the frontend tests only that the results file was written. Judging such a failure means grading the run again. Goes through `pipeline-change` |
+| **Make PR 112's instruction fair** | Before the next paid runs of PR 112 | It asks for the server's error to be shown and says to leave tests whose mocks lack something, but a hidden test fails a change that calls `form.setError()` when an image upload is rejected, because its fake form lacks it (B, above). Say which form methods to keep to, without giving the fix away, and look for the same trap in the other tasks. Goes through `task-add`. Changing it sets aside the task's 15 results on the 5.6 models, which cost $18.72 |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |

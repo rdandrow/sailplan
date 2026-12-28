@@ -172,5 +172,6 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
     the failing test. PR 8's audit found an instruction reworded for a cause that wasn't the one
 - **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
   path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
-- **Report:** chat only. Posting it as a PR comment headed "Audit report" needs the
-  owner's go-ahead
+- **Report:** always post it, as a PR comment headed "Audit report", once the owner has
+  answered its decisions. The owner's standing go-ahead (2026-12-28) covers this comment and
+  its CI update, not pushes or edits to the PR body. Scan it with `scripts/scan-terms.sh` first

@@ -3,9 +3,9 @@
 **Which agent setup should do this task?** An answer from measured results on your own
 repos, or "not enough evidence" when there aren't enough.
 
-> Status: **v1, first runs made.** The whole pipeline works and is tested. 14 paid runs, on
-> models the setups have since moved on from, showed that it works with real agents. They're too
-> few to compare setups, so every recommendation is currently "not enough evidence".
+> Status: **v1, first runs made.** The whole pipeline works and is tested. A pilot of 70 paid
+> runs on five tasks showed that it works with real agents. Nearly every try passed, and five
+> tasks are too few to compare setups, so every recommendation is currently "not enough evidence".
 
 ## How it works
 
