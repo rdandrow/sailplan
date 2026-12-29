@@ -170,9 +170,12 @@ test("a look counts a task once both setups have finished the fixed number of tr
   assert.equal(compareRuns(eight.map((r) => (r.setup === "kit" && r.repeat === 2 ? { ...r, outcome: "error" as const } : r)), "cheap", ["kit"], policy, looks)[0]!.look?.finished, 0);
 });
 
-test("a look counts tasks with the same id in two repos as two tasks", () => {
+test("tasks with the same id in two repos count as two tasks, with looks and without", () => {
   const both = ["app", "other"].flatMap((repo) => [...timed("cheap", ones(15)), ...timed("kit", ones(15))].map((r) => ({ ...r, repo })));
   assert.deepEqual([compareRuns(both, "cheap", ["kit"], policy, twice)[0]!.tasks, compareRuns(both, "cheap", ["kit"], policy, twice)[0]!.look?.reached], [30, 1]);
+  // Without looks: the kit tried only app's, so the other repo's runs can't stand in for them.
+  const kitInOne = both.filter((r) => r.setup === "cheap" || r.repo === "app").reverse();
+  assert.equal(compareRuns(kitInOne, "cheap", ["kit"], policy)[0]!.tasks, 15);
 });
 
 test("with looks, every setup named counts as a comparison, even one with no tasks yet", () => {
