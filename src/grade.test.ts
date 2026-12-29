@@ -215,6 +215,7 @@ test("a failed grade names the tests that failed, and which gave no result", () 
   assert.deepEqual(many.failed, ["a::new", "b::one (no result)", "b::three (no result)", "b::two (no result)"]);
   assert.equal(many.reason, "4 of 5 required tests fail, 3 of which passed before: a::new, b::one (no result), b::three (no result), ...");
   assert.deepEqual(score(check, graded({}, { prepared: false })).failed, [], "nothing ran, so no test is named");
+  assert.deepEqual(score(check, graded({}, { applied: false })).failed, [], "nothing ran, so no test is named");
 
   const dir = mkdtempSync(join(tmpdir(), "sailplan-log-"));
   const log = join(dir, "run.log");
