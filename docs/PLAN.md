@@ -8,9 +8,9 @@ Status: **steps 0 to 6 done** (2026-12-23), and the flaky test is out of the gra
 The pilot on the 5.6 models is done (2026-12-28) and passes its "go on" test (**Paid runs**, B).
 Step 7 is done (2026-12-28), and with it every build step; `recommend` and `backtest` now count
 every setup on the same number of tries. A failed grade names its tests, in the run's result and
-its log (2026-12-29). Next are two follow-ups due before paid runs, refusing a setup named twice
-(before any) and PR 112's instruction (before any of that task), and the second repo
-(**Follow-ups**). No paid step starts until the owner says so.
+its log (2026-12-29). `run` refuses a setup or a task named twice, which it would have paid for twice
+(2026-12-29), and literal text in a test report isn't read as markup (2026-12-29). Next are PR 112's
+instruction, due before the next paid runs of it, and the second repo (**Follow-ups**). No paid step starts until the owner says so.
 
 ## The question
 
@@ -357,7 +357,6 @@ read anything before publishing it.
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
 | **Make PR 112's instruction fair** | Before the next paid runs of PR 112 | It asks for the server's error to be shown and says to leave tests whose mocks lack something, but a hidden test fails a change that calls `form.setError()` when an image upload is rejected, because its fake form lacks it (B, above). Say which form methods to keep to, without giving the fix away, and look for the same trap in the other tasks. Goes through `task-add`. Changing it sets aside the task's 15 results on the 5.6 models, which cost $18.72 |
-| **Refuse a setup named twice** in `run` | Before the next paid runs | `run --setup opus --setup opus` plans, and pays for, every run twice, and with `--stop-early` counts one comparison too many. `compare` refuses it already. PR 10's audit found it |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |
