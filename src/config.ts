@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { parse, stringify } from "yaml";
 import { matchesAny } from "./classify.ts";
-import { LAYERS, QUALITY_TOOLS, SIZES, TYPES, type CheckResult, type RepoConfig, type RunRecord, type Setup, type SetupsConfig, type Task } from "./types.ts";
+import { LAYERS, QUALITY_TOOLS, SIZES, TYPES, type CheckResult, type Looks, type RepoConfig, type RunRecord, type Setup, type SetupsConfig, type Task } from "./types.ts";
 
 // SAILPLAN_ROOT lets tests point at a throwaway project.
 export const ROOT = process.env["SAILPLAN_ROOT"] ?? resolve(import.meta.dirname, "..");
@@ -43,7 +43,17 @@ export function loadSetups(): SetupsConfig {
     checkExtras(s, path);
   }
   need(names.has(c.default), path, `default "${c.default}" isn't one of the setups`);
-  return c;
+  const e = c.stopEarly as Partial<Looks> | undefined;
+  if (e === undefined) return c;
+  need(typeof e === "object" && e !== null && !Array.isArray(e), path, "stopEarly must be a mapping");
+  need(Object.keys(e).every((k) => k === "lookAt" || k === "tries"), path, "stopEarly has only lookAt and tries");
+  const lookAt = e.lookAt;
+  need(Array.isArray(lookAt) && lookAt.length > 0 && lookAt.every((n, i) => Number.isInteger(n) && n > (lookAt[i - 1] ?? 0)), path,
+    "stopEarly.lookAt must list whole numbers of tasks, each larger than the one before");
+  need(lookAt[0]! >= c.minTasks, path, `stopEarly.lookAt can't start below minTasks (${c.minTasks})`);
+  const tries = e.tries ?? 1;
+  need(Number.isInteger(tries) && tries >= 1 && tries <= 20, path, "stopEarly.tries must be a whole number from 1 to 20");
+  return { ...c, stopEarly: { lookAt, tries } };
 }
 
 const PLAIN_PATH = /^[\w.][\w./-]*$/;

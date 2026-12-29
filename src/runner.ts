@@ -26,16 +26,36 @@ export function notReady(task: Task, repo: RepoConfig): string | null {
 // Trials still to do. One that already has a result for the same task and setup is
 // skipped, so a stopped run picks up where it left off. Errors are tried again. A task a
 // setup can't run (older than its plugins) is left out: see unavailable().
-export function pending(tasks: readonly Task[], setups: readonly Setup[], repeats: number, done: readonly RunRecord[], config: SetupsConfig, repo: RepoConfig): Trial[] {
+// tasksFirst: every try of a task before the next task, for runs that may stop early.
+export function pending(tasks: readonly Task[], setups: readonly Setup[], repeats: number, done: readonly RunRecord[], config: SetupsConfig, repo: RepoConfig, tasksFirst = false): Trial[] {
   const key = (...parts: (string | number)[]) => parts.join("|");
   const finished = new Set(done.filter((r) => r.outcome !== "error").map((r) => key(r.repo, r.task, r.taskHash, r.setup, r.setupHash, r.repeat)));
   const trials: Trial[] = [];
-  // Repeats on the outside: a run that stops early still has every task once.
-  for (let repeat = 1; repeat <= repeats; repeat++)
-    for (const task of tasks)
+  for (const task of tasks)
+    for (let repeat = 1; repeat <= repeats; repeat++)
       for (const setup of setups)
         if (!unavailable(setup, task, repo) && !finished.has(key(task.repo, task.id, taskHash(task, repo), setup.name, runSetupHash(setup, config, task, repo), repeat))) trials.push({ task, setup, repeat });
-  return trials;
+  // Otherwise try by try: a run that's cut short still has every task once. The sort keeps
+  // the order of tasks and setups within a try.
+  return tasksFirst ? trials : trials.sort((a, b) => a.repeat - b.repeat);
+}
+
+// Stopping early: why a run is no longer needed, or undefined. done: the setups whose
+// comparison with the baseline is settled, each with the reason. The baseline goes on while
+// any comparison is open, but not on a task that no setup still compared with it can run
+// (one older than its plugins), and no setup runs a task the baseline can't: a look counts
+// only tasks both have finished, so nothing would ever read that run.
+export const ended = (setup: string, why: string) => `No more runs with ${setup}: ${why}`;
+export const ALL_SETTLED = "every comparison with it is settled";
+
+export function notNeeded(t: Trial, baseline: Setup, others: readonly Setup[], done: ReadonlyMap<string, string>, repo: RepoConfig, cantRun: typeof unavailable = unavailable): string | undefined {
+  const name = t.setup.name;
+  const why = done.get(name);
+  if (why !== undefined) return ended(name, why);
+  if (name !== baseline.name) return cantRun(baseline, t.task, repo) ? `No run of ${t.task.id} with ${name}: ${baseline.name} can't run that task, so there'd be nothing to compare it with` : undefined;
+  const open = others.filter((s) => !done.has(s.name));
+  if (open.length === 0) return ended(name, ALL_SETTLED);
+  return open.some((s) => !cantRun(s, t.task, repo)) ? undefined : `No run of ${t.task.id} with ${name}: no setup still compared with it can run that task`;
 }
 
 export const worstCase = (trials: readonly Trial[], c: SetupsConfig) => trials.filter((t) => t.setup.agent === "claude-code").length * c.perRunCapUsd;
@@ -143,14 +163,26 @@ export function notLoaded(s: Setup, a: Pick<Attempt, "plugins">): string[] {
 export async function runAll(
   trials: readonly Trial[], repo: RepoConfig, c: SetupsConfig, maxUsd: number,
   say: (s: string) => void, one: typeof runTrial = runTrial, save: typeof appendRun = appendRun,
-): Promise<{ spent: number; ran: number; stopped: string | null }> {
+  // Asked before each run: a line saying why it isn't needed, or undefined. For stopping
+  // early (notNeeded). Each different line is said once.
+  skip: (t: Trial) => string | undefined = () => undefined,
+): Promise<{ spent: number; ran: number; skipped: number; stopped: string | null }> {
   let spent = 0, ran = 0, errors = 0;
+  const told = new Set<string>();
+  let skips = 0;
   // Counted for each setup too: setups take turns, so one that always breaks would
   // otherwise be hidden by the good runs of the others, and go on being paid for.
   const errorsOf = new Map<string, number>();
   for (const t of trials) {
+    const why = skip(t);
+    if (why !== undefined) {
+      if (!told.has(why)) say(why);
+      told.add(why);
+      skips++;
+      continue;
+    }
     const next = t.setup.agent === "claude-code" ? c.perRunCapUsd : 0;
-    if (spent + next > maxUsd) return { spent, ran, stopped: `the next run could pass the $${maxUsd} limit` };
+    if (spent + next > maxUsd) return { spent, ran, skipped: skips, stopped: `the next run could pass the $${maxUsd} limit` };
     say(`${t.task.id} with ${t.setup.name}, try ${t.repeat}...`);
     // Saved again once its quality is measured: loadRuns keeps the last.
     const r = await one(t, repo, c, undefined, save);
@@ -158,14 +190,14 @@ export async function runAll(
     ran++;
     spent += r.costUsd;
     say(`  ${r.outcome}: ${r.reason} ($${r.costUsd.toFixed(2)}${r.costMeasured ? "" : ", assumed"}, ${(r.durationMs / 60_000).toFixed(1)} min)`);
-    if (stopping()) return { spent, ran, stopped: "you stopped it" };
+    if (stopping()) return { spent, ran, skipped: skips, stopped: "you stopped it" };
     const broke = r.outcome === "error";
     errors = broke ? errors + 1 : 0;
     errorsOf.set(t.setup.name, broke ? (errorsOf.get(t.setup.name) ?? 0) + 1 : 0);
-    if (errorsOf.get(t.setup.name) === 3) return { spent, ran, stopped: `three runs in a row with ${t.setup.name} broke, so something is wrong with that setup` };
-    if (errors === 3) return { spent, ran, stopped: "three runs in a row broke, so something is wrong" };
+    if (errorsOf.get(t.setup.name) === 3) return { spent, ran, skipped: skips, stopped: `three runs in a row with ${t.setup.name} broke, so something is wrong with that setup` };
+    if (errors === 3) return { spent, ran, skipped: skips, stopped: "three runs in a row broke, so something is wrong" };
   }
-  return { spent, ran, stopped: null };
+  return { spent, ran, skipped: skips, stopped: null };
 }
 
 export function requireKey(trials: readonly Trial[]): void {

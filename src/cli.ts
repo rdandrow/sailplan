@@ -4,17 +4,17 @@ import { parseArgs } from "node:util";
 import { parse } from "yaml";
 import { backtest } from "./backtest.ts";
 import { guessTraits } from "./classify.ts";
-import { compareSetups, countedRuns, differences, loadedNote, type Comparison } from "./compare.ts";
+import { compareSetups, differences, loadedNote, type Comparison } from "./compare.ts";
 import { leftOutNowhere, loadCheck, loadRepo, loadRuns, loadSetups, loadTask, loadTasks, qualityInputs, saveTask, taskDir, taskHash, UserError } from "./config.ts";
 import { lastFiled, pluginNote, repoFilesProblem, resultState, unavailable } from "./extras.ts";
 import { checkTask, recordCheck } from "./grade.ts";
 import { draftInstruction, mine } from "./mine.ts";
 import { summarizeQuality, unmeasured } from "./quality.ts";
-import { recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
-import { notReady, pending, requireKey, runAll, worstCase } from "./runner.ts";
+import { evenTries, recommend, summarize, toCells, type Cell, type Recommendation } from "./recommend.ts";
+import { ALL_SETTLED, ended, notNeeded, notReady, pending, requireKey, runAll, worstCase, type Trial } from "./runner.ts";
 import { buildImage, closeAll, onCtrlC, stop, stopping } from "./sandbox.ts";
-import { simulate } from "./simulate.ts";
-import { LAYERS, SIZES, TYPES, QUALITY_TOOLS, type CheckResult, type Quality, type RepoConfig, type RunRecord, type Setup, type Traits } from "./types.ts";
+import { simulate, simulateLooks } from "./simulate.ts";
+import { LAYERS, SIZES, TYPES, QUALITY_TOOLS, type CheckResult, type Looks, type Quality, type RepoConfig, type RunRecord, type Setup, type Traits } from "./types.ts";
 
 const HELP = `sailplan: which agent setup should do this task?
 
@@ -26,6 +26,8 @@ Build the evidence
   run --repo R [--task ID] [--setup NAME] [--repeats N] [--max-usd X --yes]
                                     run the agents. Shows the plan and cost limit only,
                                     unless given both --max-usd and --yes
+      [--stop-early A]              end a setup's runs once its comparison with A is clear,
+                                    at the looks fixed in config/setups.yaml (stopEarly)
 
 Use it
   recommend "what you want done" [--repo R] [--type T] [--size S] [--layer L] [--json]
@@ -34,8 +36,9 @@ Use it
   compare A B [C...] [--repo R]     does B (or C) solve more tasks than A, or is it chance?
   backtest [--repo R]               do the picks beat always using one setup, and would
                                     trying a cheaper one first?
-  simulate [--cheap-pass 0.7 --strong-pass 0.8 --cheap-cost 1 --strong-cost 3]
-                                    how many tasks a comparison needs (invented data)
+  simulate [--cheap-pass 0.7 --strong-pass 0.8 --cheap-cost 1 --strong-cost 3] [--look-at 30,60,100]
+                                    how many tasks a comparison needs, and what stopping
+                                    early at those looks would save (invented data)
 
 Types: ${TYPES.join(", ")}. Sizes: ${SIZES.join(", ")}. Layers: ${LAYERS.join(", ")}.`;
 
@@ -45,7 +48,8 @@ const { values: flags, positionals } = (() => {
       allowPositionals: true,
       options: {
         repo: { type: "string" }, pr: { type: "string" }, task: { type: "string", multiple: true }, setup: { type: "string", multiple: true },
-        repeats: { type: "string", default: "1" }, "max-usd": { type: "string" }, yes: { type: "boolean", default: false },
+        repeats: { type: "string" }, "max-usd": { type: "string" }, yes: { type: "boolean", default: false },
+        "stop-early": { type: "string" }, "look-at": { type: "string" },
         type: { type: "string" }, size: { type: "string" }, layer: { type: "string" }, json: { type: "boolean", default: false },
         "cheap-pass": { type: "string", default: "0.7" }, "strong-pass": { type: "string", default: "0.8" },
         "cheap-cost": { type: "string", default: "1" }, "strong-cost": { type: "string", default: "3" },
@@ -85,7 +89,9 @@ function table(rows: string[][]): void {
 }
 
 // Results that describe the tasks and setups as they are now.
-function evidence(repoName?: string): { cells: Cell[]; runs: RunRecord[]; stale: number; errors: number; unchecked: number } {
+// cells: for recommend and backtest, with every setup counted on the same number of tries of a
+// task. uneven: the finished tries that leaves out.
+function evidence(repoName?: string): { cells: Cell[]; runs: RunRecord[]; stale: number; errors: number; unchecked: number; uneven: number } {
   const config = loadSetups();
   const setups = new Map(config.setups.map((s) => [s.name, s]));
   // Each run's state, worked out once for each task, setup and stored hash.
@@ -110,7 +116,8 @@ function evidence(repoName?: string): { cells: Cell[]; runs: RunRecord[]; stale:
   const kept = matched.filter((r) => !isUnchecked(r) || last.has(r));
   // The free pipeline check isn't an agent, so it's never a candidate.
   const real = kept.filter((r) => config.setups.find((s) => s.name === r.setup)!.agent !== "command");
-  return { cells: toCells(real), runs: real, stale: runs.length - kept.length, errors: real.filter((r) => r.outcome === "error").length, unchecked: last.size };
+  const [errors, even] = [real.filter((r) => r.outcome === "error").length, evenTries(real)];
+  return { cells: toCells(even), runs: real, stale: runs.length - kept.length, errors, unchecked: last.size, uneven: real.length - errors - even.length };
 }
 
 function unusedLeaveOut(repo: RepoConfig): void {
@@ -119,6 +126,10 @@ function unusedLeaveOut(repo: RepoConfig): void {
 
 function noteUnchecked(n: number): void {
   if (n) say(`\n${n} results counted without checking their plugin commit: the plugin repo or the target repo isn't cloned here, or can't be read.`);
+}
+
+function noteUneven(n: number): void {
+  if (n) say(`\n${n} finished ${n === 1 ? "try" : "tries"} left out, so that every setup is counted on the same number of tries of each task.`);
 }
 
 const policy = () => { const c = loadSetups(); return { marginPoints: c.marginPoints, minTasks: c.minTasks, default: c.default }; };
@@ -148,23 +159,39 @@ function show(r: Recommendation): void {
 
 const points = (x: number) => { const n = Math.round(x * 100) || 0; return `${n > 0 ? "+" : ""}${n}`; };
 
-function showComparison(c: Comparison, baseline: string): void {
+function showComparison(c: Comparison, baseline: string, looks?: Looks): void {
   const n = `${c.tasks} task${c.tasks === 1 ? "" : "s"}`;
-  const range = `between ${points(c.low)} and ${points(c.high)} points (95% range for this pair on its own)`;
+  const look = c.look;
+  // A range from a look that ended the runs isn't a fair estimate: runs end on a lucky gap.
+  const range = `between ${points(c.low)} and ${points(c.high)} points (95% range for this pair ${look ? "at this look " : ""}on its own${look?.from ? "; stopping at a clear answer tends to overstate a gap" : ""})`;
+  // The test is stricter than the range, which can leave out 0 when the test doesn't pass.
+  const unsure = c.low > 0 || c.high < 0 ? `it solved ${c.diff > 0 ? "more" : "fewer"} of the ${n}, but a split like this could still be chance` : `over ${n}, the real gap could be anywhere ${range}`;
+  const notYet = (): string => {
+    if (!look || !looks) return c.tasks < policy().minTasks ? `Not enough evidence: both tried ${n}, and it takes at least ${policy().minTasks}.` : `Not enough evidence: ${unsure}.`;
+    const tries = looks.tries === 1 ? "" : ` with ${looks.tries} tries each`;
+    if (look.reached === 0) return `Not enough evidence: the first look is at ${look.next} tasks both have finished${tries}, and they have ${look.finished}.`;
+    if (look.next === null) return `No answer: ${unsure}. That was the last look, so more runs can't change this.`;
+    return `Not enough evidence at the look at ${c.tasks} tasks: ${unsure}.`;
+  };
   const why: Record<Comparison["verdict"], string> = {
     helps: `It solved more of the ${n} than ${baseline}. The real gap is ${range}.`,
     hurts: `It solved fewer of the ${n} than ${baseline}. The real gap is ${range}.`,
     "no real difference": `Over ${n}, the real gap is shown to be under ${policy().marginPoints} points either way.`,
-    "can't tell yet": c.tasks < policy().minTasks
-      ? `Not enough evidence: both tried ${n}, and it takes at least ${policy().minTasks}.`
-      // The test is stricter than the range, which can leave out 0 when the test doesn't pass.
-      : c.low > 0 || c.high < 0 ? `Not enough evidence: it solved ${c.diff > 0 ? "more" : "fewer"} of the ${n}, but a split like this could still be chance.`
-      : `Not enough evidence: over ${n}, the real gap could be anywhere ${range}.`,
+    "can't tell yet": notYet(),
   };
   say(`${c.setup} against ${baseline}: ${c.verdict}`);
   say(`  ${why[c.verdict]}`);
+  if (look && looks) {
+    const waiting = look.finished - c.tasks;
+    const parts = [
+      look.reached ? `Tested at ${look.reached} of ${look.of} looks fixed in advance (at ${looks.lookAt.join(", ")} tasks)${look.from ? `; this answer is from the one at ${look.from}` : ""}.` : "",
+      look.reached && waiting > 0 ? `${waiting} more ${waiting === 1 ? "task has" : "tasks have"} finished since, and ${look.next === null ? "no look is left to count them" : `${waiting === 1 ? "waits" : "wait"} for the look at ${look.next}`}.` : "",
+    ].filter(Boolean);
+    if (parts.length) say(`  ${parts.join(" ")}`);
+  }
   if (c.tasks === 0) return;
-  say(`  Solved by both ${c.both}, only ${c.setup} ${c.onlySetup}, only ${baseline} ${c.onlyBaseline}, neither ${c.neither}. A split this uneven comes up by chance ${c.p < 0.001 ? "less than 0.1%" : `${(c.p * 100).toFixed(1)}%`} of the time${c.compared > 1 ? ", before allowing for the number of comparisons" : ""}.`);
+  const before = [look ? "the looks" : "", c.compared > 1 ? "the number of comparisons" : ""].filter(Boolean).join(" and ");
+  say(`  Solved by both ${c.both}, only ${c.setup} ${c.onlySetup}, only ${baseline} ${c.onlyBaseline}, neither ${c.neither}. A split this uneven comes up by chance ${c.p < 0.001 ? "less than 0.1%" : `${(c.p * 100).toFixed(1)}%`} of the time${before ? `, before allowing for ${before}` : ""}.`);
   const change = c.cost.baseline > 0 ? ` (${points(c.cost.setup / c.cost.baseline - 1)}%)` : "";
   say(`  Cost per task: ${baseline} ${usd(c.cost.baseline)}, ${c.setup} ${usd(c.cost.setup)}${change}. As measured, not tested for chance.`);
 }
@@ -266,17 +293,56 @@ const commands: Record<string, () => Promise<void> | void> = {
   async run() {
     const repo = loadRepo(need("repo"));
     const config = loadSetups();
-    const repeats = number("repeats", flags.repeats, 1, 20);
+    const early = flags["stop-early"];
+    const looks = config.stopEarly;
+    if (early !== undefined && !looks) throw new UserError("--stop-early needs stopEarly in config/setups.yaml: the looks have to be fixed before the runs they stop");
+    if (early !== undefined && flags.repeats !== undefined && Number(flags.repeats) !== looks!.tries) throw new UserError(`--stop-early runs ${looks!.tries} ${looks!.tries === 1 ? "try" : "tries"} of each task (stopEarly.tries in config/setups.yaml), so leave --repeats out`);
+    const repeats = early !== undefined ? looks!.tries : number("repeats", flags.repeats ?? "1", 1, 20);
     if (!Number.isInteger(repeats)) throw new UserError("--repeats must be a whole number");
     const chosen = flags.task ? flags.task.map((id) => loadTask(repo.name, id)) : loadTasks(repo.name);
     const setups = flags.setup
       ? flags.setup.map((n) => config.setups.find((s) => s.name === n) ?? (() => { throw new UserError(`No setup named ${n}`); })())
       : config.setups.filter((s) => s.enabled);
+    const others = setups.filter((s) => s.name !== early).map((s) => s.name);
+    if (early !== undefined) {
+      if (!setups.some((s) => s.name === early)) throw new UserError(`--stop-early ${early}: it isn't one of the setups being run (${setups.map((s) => s.name).join(", ")})`);
+      if (others.length === 0) throw new UserError("--stop-early needs at least one other setup to compare with it");
+      const free = setups.find((s) => s.agent === "command");
+      if (free) throw new UserError(`--stop-early compares agents, and ${free.name} isn't one`);
+    }
     for (const s of setups) { const problem = repoFilesProblem(s, repo); if (problem) throw new UserError(problem); }
     const ready = chosen.filter((t) => { const why = notReady(t, repo); if (why) say(`Skipping ${t.id}: it ${why}`); return !why; });
     for (const t of ready) for (const s of setups) { const why = unavailable(s, t, repo); if (why) say(`Skipping ${t.id} with ${s.name}: ${why}`); }
     for (const t of ready) for (const s of setups) { const note = pluginNote(s, t, repo); if (note) say(`${t.id} with ${s.name}: ${note}`); }
-    const trials = pending(ready, setups, repeats, loadRuns(), config, repo);
+    // With --stop-early: the setups that need no more runs, and why. It reads what compare
+    // would say now, over every repo, so the two can't disagree about when a look was made.
+    const settled = (): Map<string, string> => {
+      const done = new Map<string, string>();
+      if (early === undefined) return done;
+      for (const c of compareSetups(evidence().runs, early, others, policy(), looks)) {
+        if (c.verdict !== "can't tell yet") done.set(c.setup, `against ${early} the answer is "${c.verdict}", from the look at ${c.look!.from} tasks`);
+        else if (c.look!.next === null) done.set(c.setup, `its last look against ${early}, at ${looks!.lookAt.at(-1)} tasks, gave no answer, and more runs can't change that`);
+      }
+      return done;
+    };
+    const compared = setups.filter((s) => s.name !== early);
+    const skip = (t: Trial, done = settled()) => (early === undefined ? undefined : notNeeded(t, setups.find((s) => s.name === early)!, compared, done, repo));
+    if (early !== undefined) {
+      say(`Stopping early: ${others.join(", ")} against ${early}, tested at ${looks!.lookAt.join(", ")} tasks that both have finished${looks!.tries === 1 ? "" : ` ${looks!.tries} tries of`}. A setup's runs end at its first clear answer, or at its last look.`);
+    }
+    const already = settled();
+    // What's settled is said whether or not a run was left for it: it's why nothing runs.
+    const said = new Set<string>();
+    const tell = (line: string) => { if (!said.has(line)) say(line); said.add(line); };
+    if (early !== undefined) {
+      for (const [name, why] of already) tell(ended(name, why));
+      if (already.size === compared.length) tell(ended(early, ALL_SETTLED));
+    }
+    const trials = pending(ready, setups, repeats, loadRuns(), config, repo, early !== undefined).filter((t) => {
+      const why = skip(t, already);
+      if (why !== undefined) tell(why);
+      return why === undefined;
+    });
     if (trials.length === 0) return say("Nothing to run.");
     const worst = worstCase(trials, config);
     say(`${trials.length} runs: ${ready.length} tasks, setups ${setups.map((s) => s.name).join(", ")}, up to ${repeats} tries each.`);
@@ -284,8 +350,9 @@ const commands: Record<string, () => Promise<void> | void> = {
     if (worst && (!flags.yes || flags["max-usd"] === undefined)) return say("\nNothing was run. To spend money, add --max-usd X --yes.");
     const maxUsd = worst ? number("max-usd", flags["max-usd"], 0.01) : 0;
     requireKey(trials);
-    const r = await runAll(trials, repo, config, maxUsd, say);
-    say(`\n${r.ran} of ${trials.length} runs done, $${r.spent.toFixed(2)} spent.${r.stopped ? ` Stopped early: ${r.stopped}.` : ""}`);
+    const r = await runAll(trials, repo, config, maxUsd, say, undefined, undefined, skip);
+    say(`\n${r.ran} of ${trials.length} runs done, $${r.spent.toFixed(2)} spent.${r.skipped ? ` ${r.skipped} not needed.` : ""}${r.stopped ? ` Stopped early: ${r.stopped}.` : ""}`);
+    if (early !== undefined) say(`For the answers: compare ${early} ${others.join(" ")}`);
   },
 
   recommend() {
@@ -293,12 +360,13 @@ const commands: Record<string, () => Promise<void> | void> = {
     if (!text && !(flags.type && flags.size && flags.layer)) throw new UserError('Describe the task, for example: recommend "fix the login redirect"');
     if (flags.repo) loadRepo(flags.repo);
     const { traits, because } = traitsFor(text, flags, "--");
-    const { cells, stale, unchecked } = evidence();
+    const { cells, stale, unchecked, uneven } = evidence();
     const r = recommend(cells, { ...traits, ...(flags.repo ? { repo: flags.repo } : {}) }, policy());
-    if (flags.json) return say(JSON.stringify({ traits, because, staleRuns: stale, uncheckedRuns: unchecked, ...r }, null, 2));
+    if (flags.json) return say(JSON.stringify({ traits, because, staleRuns: stale, uncheckedRuns: unchecked, triesLeftOut: uneven, ...r }, null, 2));
     show(r);
     say(`\n  Read as: ${because.join("; ")}`);
     if (stale) say(`  ${stale} older runs left out: their task or setup has changed since.`);
+    noteUneven(uneven);
     noteUnchecked(unchecked);
   },
 
@@ -308,7 +376,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     const doc = parse(readFileSync(file, "utf8")) as { features?: unknown } | null;
     if (!Array.isArray(doc?.features) || doc.features.length === 0) throw new UserError(`${file} needs a list called features`);
     if (flags.repo) loadRepo(flags.repo);
-    const { cells, unchecked } = evidence();
+    const { cells, unchecked, uneven } = evidence();
     let total = 0, unknown = 0;
     const rows = doc.features.map((f: unknown, i) => {
       const item = typeof f === "string" ? { name: f } : (f as Record<string, unknown> | null);
@@ -322,11 +390,14 @@ const commands: Record<string, () => Promise<void> | void> = {
     table([["feature", "read as", "use", "verdict", "cost per try"], ...rows]);
     say(`\n${unknown === rows.length ? "No cost estimate: there are no results to base one on." : `About ${usd(total)} for one try at each${unknown ? `, not counting ${unknown} with no evidence` : ""}.`}`);
     if (!flags.repo) say("A new project has no history of its own, so any evidence here comes from other repos.");
+    noteUneven(uneven);
     noteUnchecked(unchecked);
   },
 
   results() {
-    const { cells, runs, stale, errors, unchecked } = evidence(flags.repo);
+    const { runs, stale, errors, unchecked } = evidence(flags.repo);
+    // Every finished try counts here: this table describes the runs, and claims nothing.
+    const cells = toCells(runs);
     if (cells.length === 0) return say("No results yet. Use run.");
     const rows = [...Map.groupBy(cells, (c) => c.setup)].flatMap(([s, cs]) => summarize([s], new Map(cs.map((c) => [`${c.repo}/${c.task}`, new Map([[s, c]])]))));
     table([["setup", "solved", "cost per task", "cost per solved task"], ...rows.map((s) => [s.setup, `${s.passed}/${s.tasks}`, usd(s.costPerTask), usd(s.costPerSolved)])]);
@@ -350,30 +421,30 @@ const commands: Record<string, () => Promise<void> | void> = {
     });
     const [base, ...others] = chosen as [Setup, ...Setup[]];
     const { runs, stale, errors, unchecked } = evidence(flags.repo);
-    const results = compareSetups(runs, base.name, others.map((s) => s.name), policy());
+    const results = compareSetups(runs, base.name, others.map((s) => s.name), policy(), config.stopEarly);
     results.forEach((c, i) => {
       if (i) say();
-      showComparison(c, base.name);
+      showComparison(c, base.name, config.stopEarly);
       const ways = differences(base, others[i]!);
       say(`  They differ in: ${ways.length ? "" : "nothing but the name"}`.trimEnd());
       for (const w of ways) say(`    ${w}`);
       if (ways.length > 1) say("  More than one thing differs, so this can't say which of them made the difference.");
-      const counted = countedRuns(runs, base.name, c.setup);
       for (const s of [base, others[i]!]) {
         const own = (rs: RunRecord[]) => rs.filter((r) => r.setup === s.name);
-        const note = loadedNote(s, own(runs), own(counted));
+        const note = loadedNote(s, own(runs), own(c.counted));
         if (note) say(`  WARNING: ${note}`);
       }
     });
     const compared = results[0]!.compared;
-    if (compared) say(`\n${compared} comparison${compared === 1 ? "" : "s"} made, so the chance that ${compared === 1 ? "a" : "any"} "helps", "hurts" or "no real difference" here is wrong is at most about 5%. Comparisons made in other commands aren't counted.`);
+    const over = config.stopEarly ? `, over all ${config.stopEarly.lookAt.length} looks` : "";
+    if (compared) say(`\n${compared} comparison${compared === 1 ? "" : "s"} made, so the chance that ${compared === 1 ? "a" : "any"} "helps", "hurts" or "no real difference" here is wrong is at most about 5%${over}. Comparisons made in other commands, or with other setups named, aren't counted.`);
     const left = [errors ? `${errors} broken runs` : "", stale ? `${stale} from older versions of a task or setup` : ""].filter(Boolean);
     if (left.length) say(`\nLeft out, for all setups: ${left.join(", ")}.`);
     noteUnchecked(unchecked);
   },
 
   backtest() {
-    const { cells, unchecked } = evidence(flags.repo);
+    const { cells, unchecked, uneven } = evidence(flags.repo);
     const b = backtest(cells, policy());
     if (b.tasks) table([["strategy", "solved", "cost per task"], ...b.strategies.map((s) => [s.name, `${s.passed}/${s.tasks}`, usd(s.costPerTask)])]);
     if (b.abstained) say(`\nNo evidence for ${b.abstained} of ${b.tasks} tasks, so the default was used.`);
@@ -387,11 +458,15 @@ const commands: Record<string, () => Promise<void> | void> = {
         ...b.escalations.map((e) => [e.first, e.then, cell(e.alwaysThen, e.tasks), cell(e.visibleOnly, e.tasks), cell(e.everyFailure, e.tasks), `${e.visible} of ${e.failures}`])]);
       say("\nVisible: it ran out of time or money, changed nothing, doesn't build, or made a test the\nrepo already had fail (one that couldn't run isn't counted). These are estimates from separate runs, and none of the gaps is tested for chance.");
     }
+    noteUneven(uneven);
     noteUnchecked(unchecked);
   },
 
   simulate() {
     const p = policy();
+    const given = flags["look-at"]?.split(",").map(Number);
+    if (given && !(given.length > 0 && given.every((n, i) => Number.isInteger(n) && n > (given[i - 1] ?? 0)))) throw new UserError("--look-at must list whole numbers of tasks, each larger than the one before, for example 30,60,100");
+    if (given && given[0]! < p.minTasks) throw new UserError(`--look-at can't start below minTasks (${p.minTasks}), as stopEarly can't in config/setups.yaml`);
     const base = {
       cheapPass: number("cheap-pass", flags["cheap-pass"], 0, 1), strongPass: number("strong-pass", flags["strong-pass"], 0, 1),
       cheapCost: number("cheap-cost", flags["cheap-cost"], 0), strongCost: number("strong-cost", flags["strong-cost"], 0), trials: 1000, seed: 1,
@@ -402,6 +477,12 @@ const commands: Record<string, () => Promise<void> | void> = {
       const r = simulate({ ...base, tasks }, p);
       return [String(tasks), pct(r.supportedCheap), pct(r.supportedStrong), pct(r.leaning), pct(r.none)];
     })]);
+    const lookAt = given ?? loadSetups().stopEarly?.lookAt;
+    if (!lookAt) return say("\nTo see what stopping early would save, add --look-at with the task counts to test at, for example --look-at 30,60,100.");
+    const last = lookAt.at(-1)!;
+    say(`\nStopping early: what compare would say of the strong setup against the cheap one, tested at ${lookAt.join(", ")} tasks${given ? "" : " (stopEarly in config/setups.yaml)"},\nwith its runs ending at the first clear answer. The last row is one test at ${last} tasks, with no stopping.\n`);
+    const row = (name: string, at: readonly number[]) => { const r = simulateLooks(base, p, at); return [name, pct(r.helps), pct(r.hurts), pct(r.same), pct(r.none), r.tasks.toFixed(0)]; };
+    table([["tested at", "helps", "hurts", "no real difference", "can't tell", "tasks run, on average"], row(lookAt.join(", "), lookAt), row(String(last), [last])]);
   },
 };
 

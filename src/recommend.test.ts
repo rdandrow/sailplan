@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { backtest } from "./backtest.ts";
 import { cells, policy, record, traits } from "./fixtures.ts";
-import { recommend, toCells } from "./recommend.ts";
-import { simulate } from "./simulate.ts";
+import { evenTries, recommend, toCells } from "./recommend.ts";
+import { simulate, simulateLooks } from "./simulate.ts";
 import { pairedDifference, wilson } from "./stats.ts";
 
 const q = { ...traits, repo: "app" };
@@ -145,6 +145,25 @@ test("repeats are combined by majority, and broken runs are ignored", () => {
   assert.deepEqual(toCells([record({ outcome: "error" })]), []);
 });
 
+test("every setup is counted on the same number of tries of a task", () => {
+  const run = (setup: string, i: number, repeat: number, outcome: "pass" | "fail" | "error") => record({ setup, task: `t${i}`, repeat, outcome, costUsd: setup === "cheap" ? 1 : 3 });
+  // Both solve every first try. Only strong has a second, and it always fails: counted on
+  // both, strong has passed 1 of 2, which isn't most of them, while cheap is judged on one.
+  const runs = Array.from({ length: 10 }, (_, i) => [run("strong", i, 2, "fail"), run("cheap", i, 1, "pass"), run("strong", i, 1, "pass")]).flat();
+  assert.equal(toCells(runs).filter((c) => c.setup === "strong" && c.passed).length, 0);
+  const even = evenTries(runs);
+  assert.deepEqual([even.length, even.every((r) => r.repeat === 1), toCells(even).filter((c) => c.passed).length], [20, true, 20]);
+  assert.equal(backtest(toCells(even), policy).strategies.find((s) => s.name === "always strong")!.passed, 10);
+  // A broken try isn't a finished one, so the next that finished takes its place.
+  const broken = [run("cheap", 1, 1, "error"), run("cheap", 1, 2, "pass"), run("cheap", 1, 3, "pass"), run("strong", 1, 1, "fail"), run("strong", 1, 2, "error")];
+  assert.deepEqual(evenTries(broken).map((r) => `${r.setup} ${r.repeat}`).sort(), ["cheap 2", "strong 1"]);
+  // Tasks with the same id in two repos are evened apart: strong's one try is of the other repo's.
+  const apart = [run("cheap", 1, 1, "pass"), run("cheap", 1, 2, "pass"), { ...run("strong", 1, 1, "pass"), repo: "other" }];
+  assert.equal(evenTries(apart).length, 3);
+  // A task only one setup tried keeps every try: there's nobody to be even with.
+  assert.equal(evenTries([run("cheap", 1, 1, "pass"), run("cheap", 1, 2, "pass"), run("strong", 2, 1, "pass")]).length, 3);
+});
+
 test("a setup that is truly worse by the margin is rarely called supported", () => {
   for (const tasks of [10, 30, 100]) {
     const r = simulate({ tasks, cheapPass: 0.7, strongPass: 0.8, cheapCost: 1, strongCost: 3, trials: 2000, seed: 7 }, policy);
@@ -156,6 +175,17 @@ test("a setup that is truly much worse is never called supported", () => {
   const r = simulate({ tasks: 30, cheapPass: 0.4, strongPass: 0.9, cheapCost: 1, strongCost: 3, trials: 500, seed: 7 }, policy);
   assert.equal(r.supportedCheap, 0);
   assert.ok(r.supportedStrong > 0.9);
+});
+
+test("simulated looks show what stopping early saves, and what it costs in answers", () => {
+  const far = { cheapPass: 0.5, strongPass: 0.8, trials: 300, seed: 3 };
+  const [looks, once] = [simulateLooks(far, policy, [50, 100, 200]), simulateLooks(far, policy, [200])];
+  assert.ok(looks.helps > 0.95 && looks.tasks < 100, `${looks.helps} ${looks.tasks}`);
+  assert.deepEqual([once.helps, once.tasks], [1, 200]);
+  const same = { ...far, strongPass: 0.5 };
+  // Sharing the 5% between looks leaves less for the last one.
+  assert.ok(simulateLooks(same, policy, [50, 100, 200]).same < simulateLooks(same, policy, [200]).same);
+  assert.equal(simulateLooks({ ...far, cheapPass: 0.8, strongPass: 0.5 }, policy, [50, 100, 200]).helps, 0);
 });
 
 test("the backtest finds a saving that depends on the kind of task", () => {

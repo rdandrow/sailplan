@@ -40,7 +40,7 @@ test("once stopped, no further run starts and a quality check gives no measureme
   const trials = [1, 2, 3].map((repeat) => ({ task, setup: setups.setups[0]!, repeat }));
   const saved: unknown[] = [];
   const r = await runAll(trials, repo, setups, 100, () => {}, async () => record({ costUsd: 2 }), (x) => saved.push(x));
-  assert.deepEqual(r, { spent: 2, ran: 1, stopped: "you stopped it" });
+  assert.deepEqual(r, { spent: 2, ran: 1, skipped: 0, stopped: "you stopped it" });
   assert.equal(saved.length, 1, "the run that was under way is still saved");
   // Not "the sandbox broke", which would be saved as a measurement that failed.
   await assert.rejects(measureQuality("none", task, repo, {}, Buffer.alloc(0), 1, "none.log"), /stopped before it started/);
