@@ -466,6 +466,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     const p = policy();
     const given = flags["look-at"]?.split(",").map(Number);
     if (given && !(given.length > 0 && given.every((n, i) => Number.isInteger(n) && n > (given[i - 1] ?? 0)))) throw new UserError("--look-at must list whole numbers of tasks, each larger than the one before, for example 30,60,100");
+    if (given && given[0]! < p.minTasks) throw new UserError(`--look-at can't start below minTasks (${p.minTasks}), as stopEarly can't in config/setups.yaml`);
     const base = {
       cheapPass: number("cheap-pass", flags["cheap-pass"], 0, 1), strongPass: number("strong-pass", flags["strong-pass"], 0, 1),
       cheapCost: number("cheap-cost", flags["cheap-cost"], 0), strongCost: number("strong-cost", flags["strong-cost"], 0), trials: 1000, seed: 1,

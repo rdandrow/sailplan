@@ -390,6 +390,7 @@ test("the looks fixed in config decide what compare says and which runs a stop-e
 
   // What a choice of looks would save, before it's fixed: the looks beside one test at the last.
   assert.match(cli("simulate", "--look-at", "50,40"), /^--look-at must list whole numbers of tasks, each larger than the one before/);
+  assert.match(cli("simulate", "--look-at", "1,40"), /^--look-at can't start below minTasks \(2\), as stopEarly can't/);
   assert.match(cli("simulate", "--look-at", "20,40", "--cheap-pass", "0.1", "--strong-pass", "0.9"), /tested at 20, 40 tasks,\n.*\n\n  tested at +helps .*tasks run, on average\n  20, 40 +100% .* 20\n  40 +100% .* 40\n$/);
   assert.match(cli("simulate"), /tested at 2, 3 tasks \(stopEarly in config\/setups\.yaml\)/);
 
