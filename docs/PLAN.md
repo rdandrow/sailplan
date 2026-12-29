@@ -352,7 +352,7 @@ read anything before publishing it.
   kit can't, so part of any gap could be that instruction misleading them, not the kit
   helping.
 - `rd-blog`'s `docs/ROADMAP.md`, which every agent can read, describes the bugs behind all
-  five ready tasks, sometimes with the fix. Every setup sees the same text, so it's fair
+  five of the pilot's tasks, sometimes with the fix. Every setup sees the same text, so it's fair
   between them, but the tasks are easier than their instructions make them look.
 - The pilot covers only bugfixes, and only Claude models.
 
