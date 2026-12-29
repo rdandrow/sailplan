@@ -46,6 +46,24 @@ test("what a failed test said is read from the report, cut to its first lines", 
   assert.deepEqual([why.get("tests/b.test.ts::later"), why.get("tests/b.test.ts::bare")], [["skipped"], []]);
 });
 
+test("a message of several lines is logged once, line by line, with the place it failed", () => {
+  // Vitest writes the whole message into the attribute, line breaks and all, and again in the body.
+  const message = "expected spy to be called with arguments: [ 'a' ]\n\nReceived:\n\n  1st call:\n\n  [\n-   'a'\n+   'b'\n  ]";
+  const why = junitWhy(`<testcase classname="t.test.ts" name="calls"><failure message="${message}" type="AssertionError">AssertionError: ${message}\n ❯ t.test.ts:12:17</failure></testcase>`).get("t.test.ts::calls")!;
+  assert.deepEqual(why, ["AssertionError: expected spy to be called with arguments: [ 'a' ]", "Received:", "1st call:", "[", "-   'a'", "+   'b'", "]", "❯ t.test.ts:12:17"]);
+  // A message the output doesn't repeat is kept, each of its lines on its own.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="one\ntwo">three</failure></testcase>').get("t::n"), ["one", "two", "three"]);
+});
+
+test("text a report marks as literal is left as written, and nothing in a report can break the reading of it", () => {
+  const cdata = (text: string) => junitWhy(`<testcase classname="t" name="n"><failure>before &amp; <![CDATA[${text}]]> &lt;after&gt;</failure></testcase>`).get("t::n");
+  assert.deepEqual(cdata('expected "&lt;b&gt;" to equal "<b>"'), ['before & expected "&lt;b&gt;" to equal "<b>" <after>']);
+  // Not a character: String.fromCodePoint would throw, and a grade must not be lost to a log line.
+  assert.deepEqual(cdata("bad &#9999999999; here"), ["before & bad &#9999999999; here <after>"]);
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="&#9999999999; &#x110000;">&#xFFFFFFFF;</failure></testcase>').get("t::n"), ["&#9999999999; &#x110000;", "&#xFFFFFFFF;"]);
+  assert.deepEqual([...parseJunit('<testcase classname="t" name="&#9999999999;"><failure/></testcase>')], [["t::&#9999999999;", false]]);
+});
+
 test("a name used twice passes only if both tests pass", () => {
   const r = parseJunit('<testcase name="a" file="f"/><testcase name="a" file="f"><failure/></testcase><testcase name="a" file="f"/>');
   assert.deepEqual([...r], [["f::a", false]]);

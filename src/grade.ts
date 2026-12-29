@@ -48,12 +48,17 @@ async function gradeTree(image: string, task: Task, repo: RepoConfig, patch: Buf
       const xml = await box.sh(`cat ${junit}`);
       const found = xml.code === 0 ? parseJunit(xml.stdout.toString()) : null;
       for (const [name, passed] of found ?? []) results.set(name, passed);
-      log += `${resultsNote(found, xml.code === 0 ? junitWhy(xml.stdout.toString()) : undefined)}\n`;
+      log += `${resultsNote(found, whatFailedSaid(xml.code === 0 ? xml.stdout.toString() : ""))}\n`;
     }
     return { prepared: true, applied: true, results, log: writeLog(logName, log) };
   } finally {
     await box.close();
   }
+}
+
+// What the failed tests said, for the log only: reading it must never cost a run its grade.
+function whatFailedSaid(xml: string): Map<string, string[]> {
+  try { return junitWhy(xml); } catch { return new Map(); }
 }
 
 // What one test command's results file held, for the grading log: each test that didn't

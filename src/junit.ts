@@ -4,9 +4,12 @@ const CASE = /<testcase((?:\s+[\w:.-]+\s*=\s*"[^"]*")*)\s*(?:\/>|>([\s\S]*?)<\/t
 const ATTR = /([\w:.-]+)\s*=\s*"([^"]*)"/g;
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
+// A number that isn't a character is left as written: String.fromCodePoint would throw, and
+// a report must never be able to break the reading of it.
+const point = (n: number, all: string) => (n <= 0x10ffff ? String.fromCodePoint(n) : all);
 const decode = (s: string) =>
   s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) =>
-    hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) : (ENTITIES[name] ?? all));
+    hex ? point(parseInt(hex, 16), all) : dec ? point(Number(dec), all) : (ENTITIES[name] ?? all));
 
 const attrsOf = (text: string) => Object.fromEntries([...text.matchAll(ATTR)].map(([, k, v]) => [k!, decode(v!)]));
 
@@ -39,11 +42,12 @@ export function junitWhy(xml: string): Map<string, string[]> {
   for (const { key, body } of cases(xml)) {
     const found = WHY.exec(body);
     if (!found) { if (/<skipped\b/.test(body)) why.set(key, ["skipped"]); continue; }
-    const message = attrsOf(found[2] ?? "")["message"] ?? "";
-    const text = decode((found[3] ?? "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1"));
-    const lines = [message, ...text.split("\n")].map((l) => l.trim()).filter(Boolean);
-    // Vitest starts the output with the message again.
-    if (lines.length > 1 && lines[1]!.endsWith(lines[0]!)) lines.shift();
+    const split = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
+    const message = split(attrsOf(found[2] ?? "")["message"] ?? "");
+    // Text inside CDATA is literal, so only what's outside it is decoded.
+    const output = split((found[3] ?? "").split(/(<!\[CDATA\[[\s\S]*?\]\]>)/).map((part) => (part.startsWith("<![CDATA[") ? part.slice(9, -3) : decode(part))).join(""));
+    // Vitest starts the output with the whole message again, after the error's type.
+    const lines = message.length && output[0]?.endsWith(message[0]!) ? output : [...message, ...output];
     const kept = lines.slice(0, LINES).map((l) => l.slice(0, WIDTH));
     if (lines.length > LINES) kept[LINES - 1] = "...";
     why.set(key, [...(why.get(key) ?? []), ...kept]);
