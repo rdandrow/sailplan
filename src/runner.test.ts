@@ -435,7 +435,8 @@ test("a live run with --stop-early finishes each task in turn, reads every repo'
   const said = runStubbed("--repo", "app", "--setup", "cheap", "--setup", "strong", "--stop-early", "cheap", "--yes", "--max-usd", "100");
   assert.deepEqual([...said.matchAll(/^(pr-\d with \w+, try \d)\.\.\./gm)].map((m) => m[1]), ["pr-1 with cheap, try 1", "pr-1 with strong, try 1", "pr-1 with cheap, try 2", "pr-1 with strong, try 2"], said);
   assert.match(said, /No more runs with strong: against cheap the answer is "no real difference", from the look at 2 tasks\n/);
-  assert.match(said, /\n4 of 12 runs done, \$4\.00 spent\./);
+  // The reasons are printed above it, and an answer isn't the only one.
+  assert.match(said, /\n4 of 12 runs done, \$4\.00 spent\. 8 not needed\.\n/);
 
   rmSync(join(root, "data/runs.jsonl"));
   rmSync(join(root, "data/tasks/other"), { recursive: true });

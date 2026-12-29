@@ -351,7 +351,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     const maxUsd = worst ? number("max-usd", flags["max-usd"], 0.01) : 0;
     requireKey(trials);
     const r = await runAll(trials, repo, config, maxUsd, say, undefined, undefined, skip);
-    say(`\n${r.ran} of ${trials.length} runs done, $${r.spent.toFixed(2)} spent.${r.skipped ? ` ${r.skipped} not needed: their setup's answer was clear.` : ""}${r.stopped ? ` Stopped early: ${r.stopped}.` : ""}`);
+    say(`\n${r.ran} of ${trials.length} runs done, $${r.spent.toFixed(2)} spent.${r.skipped ? ` ${r.skipped} not needed.` : ""}${r.stopped ? ` Stopped early: ${r.stopped}.` : ""}`);
     if (early !== undefined) say(`For the answers: compare ${early} ${others.join(" ")}`);
   },
 
