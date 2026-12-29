@@ -115,3 +115,10 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   keys for hand-written config, a test of the example in the file. Lives here as
   `.claude/skills/format-change/`. Evidence: Sailplan plan step 7 added a config key, and
   the profile's only rule for a changed field was "ask".
+- KC-14 [open] 2026-12-29 (kit-dev:work-step): Step 5 should say, for an item that exists
+  because something once went wrong: do that thing again with the change in place, and
+  check that it now goes right, before calling the item done. Evidence: Sailplan's
+  follow-up "name the tests that failed in the log" was built to its wording. The log
+  named the test and still didn't say why it failed, which is what had cost two extra
+  gradings. `/code-review` found it; grading the old failed patch again would have, in two
+  minutes, and it then showed the fix working.
