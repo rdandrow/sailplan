@@ -9,8 +9,9 @@ The pilot on the 5.6 models is done (2026-12-28) and passes its "go on" test (**
 Step 7 is done (2026-12-28), and with it every build step; `recommend` and `backtest` now count
 every setup on the same number of tries. A failed grade names its tests, in the run's result and
 its log, and PR 112's instruction says which form methods to keep to (both 2026-12-29); it's a
-draft again until the owner has read it. Next are the other tasks with the same trap, and the
-second repo (**Follow-ups**). No paid step starts until the owner says so.
+draft again until the owner has read it. Next are the other tasks with the same trap and a
+setup named twice in `run`, both due before the next paid runs, and the second repo
+(**Follow-ups**). No paid step starts until the owner says so.
 
 ## The question
 
@@ -168,11 +169,12 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    working at once, the one that began first can save last (`/code-review` found this). Each look is held to its share of 5% divided by the setups named. The
    shares add up to 5%, so the limit holds whatever the looks have in common, and a look's
    share grows with the square of its task count. Equal shares were tried: with looks at 50,
-   100 and 200 tasks, far-apart setups stopped at 61 tasks on average and not 74, but two
-   equal setups got "no real difference" 48% of the time and not 71% (78% with one look at
-   200; 2,000 trials each). The answer is the latest look's that claims anything.
+   100 and 200 tasks, far-apart setups stopped at 62 tasks on average and not 76, but two
+   equal setups (80%) got "no real difference" 48% of the time and not 68% (74% with one look at
+   200; 4,000 trials each). The answer is the latest look's that claims anything.
    `run --stop-early A` ends a setup's runs at its first claim against `A`, or after its last
-   look, and makes no run of `A` on a task that no setup still compared with it can run. Every setup named counts as a comparison from the start: counting only those with
+   look, and makes no run of `A` on a task that no setup still compared with it can run,
+   nor of another setup on a task that `A` can't run. Every setup named counts as a comparison from the start: counting only those with
    enough tasks, as `compare` does without looks, would test a late setup at a level the
    earlier looks never allowed for. It's off until the owner sets the looks (**Paid runs**,
    C).
@@ -359,6 +361,7 @@ read anything before publishing it.
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
 | **Narrow stand-ins in other tasks' tests** | Before the next paid runs of each of these tasks, with the owner's go-ahead | PR 112's trap could be in three more ready tasks. PR 107's page tests give the form only `post()` and `reset()`. PR 113's give it `clearErrors()`, `transform()` and `post()` or `put()`, with `setError()` on the edit page alone, and its instruction names only `setError`. PR 126 is graded with the blog cache test whose fake cache has only `remember()`, which its instruction doesn't mention. None failed a run on the 5.6 models. Naming the calls in an instruction sets that task's results aside: 45 between the three now, and more for every run made before it's done, so waiting only costs more. Goes through `task-add` |
+| **Refuse a setup named twice** in `run` | Before the next paid runs | `run --setup opus --setup opus` plans, and pays for, every run twice, and with `--stop-early` counts one comparison too many. `compare` refuses it already. PR 10's audit found it |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |

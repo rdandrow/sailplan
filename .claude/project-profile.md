@@ -176,6 +176,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
     audit found 22 visible tests broken where the PR said four
   - A cause given for a failed run: read its patch, its grading log and what the agent said about
     the failing test. PR 8's audit found an instruction reworded for a cause that wasn't the one
+  - A rule that skips or stops paid runs: run the real command with only the agent stubbed
+    (`runStubbed` in `src/runner.test.ts`), with each setup in turn as the baseline, one that
+    can't run every task among them. PR 10's audit found paid runs that no look could read
 - **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
   path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
 - **Report:** always post it, as a PR comment headed "Audit report", once the owner has

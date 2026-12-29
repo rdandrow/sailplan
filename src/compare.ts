@@ -72,7 +72,7 @@ function finishedTasks(runs: readonly RunRecord[], a: string, b: string, tries: 
 // any look is at most ALPHA whatever the results have in common (the union bound). A look's
 // share grows with the square of its task count: an early look can only catch a big gap,
 // which needs little, and "no real difference" needs most of it at the end. With equal
-// shares, two equal setups got that answer 48% of the time by 200 tasks, against 71%.
+// shares, two equal setups (80%) got that answer 48% of the time by 200 tasks, against 68%.
 export function lookShares(lookAt: readonly number[]): number[] {
   const total = lookAt.reduce((sum, n) => sum + n * n, 0);
   return lookAt.map((n) => (n * n) / total);
