@@ -326,7 +326,7 @@ const commands: Record<string, () => Promise<void> | void> = {
       return done;
     };
     const compared = setups.filter((s) => s.name !== early);
-    const skip = (t: Trial, done = settled()) => (early === undefined ? undefined : notNeeded(t, early, compared, done, repo));
+    const skip = (t: Trial, done = settled()) => (early === undefined ? undefined : notNeeded(t, setups.find((s) => s.name === early)!, compared, done, repo));
     if (early !== undefined) {
       say(`Stopping early: ${others.join(", ")} against ${early}, tested at ${looks!.lookAt.join(", ")} tasks that both have finished${looks!.tries === 1 ? "" : ` ${looks!.tries} tries of`}. A setup's runs end at its first clear answer, or at its last look.`);
     }
@@ -351,7 +351,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     const maxUsd = worst ? number("max-usd", flags["max-usd"], 0.01) : 0;
     requireKey(trials);
     const r = await runAll(trials, repo, config, maxUsd, say, undefined, undefined, skip);
-    say(`\n${r.ran} of ${trials.length} runs done, $${r.spent.toFixed(2)} spent.${r.skipped ? ` ${r.skipped} not needed: their setup's answer was clear.` : ""}${r.stopped ? ` Stopped early: ${r.stopped}.` : ""}`);
+    say(`\n${r.ran} of ${trials.length} runs done, $${r.spent.toFixed(2)} spent.${r.skipped ? ` ${r.skipped} not needed.` : ""}${r.stopped ? ` Stopped early: ${r.stopped}.` : ""}`);
     if (early !== undefined) say(`For the answers: compare ${early} ${others.join(" ")}`);
   },
 
@@ -466,6 +466,7 @@ const commands: Record<string, () => Promise<void> | void> = {
     const p = policy();
     const given = flags["look-at"]?.split(",").map(Number);
     if (given && !(given.length > 0 && given.every((n, i) => Number.isInteger(n) && n > (given[i - 1] ?? 0)))) throw new UserError("--look-at must list whole numbers of tasks, each larger than the one before, for example 30,60,100");
+    if (given && given[0]! < p.minTasks) throw new UserError(`--look-at can't start below minTasks (${p.minTasks}), as stopEarly can't in config/setups.yaml`);
     const base = {
       cheapPass: number("cheap-pass", flags["cheap-pass"], 0, 1), strongPass: number("strong-pass", flags["strong-pass"], 0, 1),
       cheapCost: number("cheap-cost", flags["cheap-cost"], 0), strongCost: number("strong-cost", flags["strong-cost"], 0), trials: 1000, seed: 1,

@@ -157,6 +157,9 @@ test("every setup is counted on the same number of tries of a task", () => {
   // A broken try isn't a finished one, so the next that finished takes its place.
   const broken = [run("cheap", 1, 1, "error"), run("cheap", 1, 2, "pass"), run("cheap", 1, 3, "pass"), run("strong", 1, 1, "fail"), run("strong", 1, 2, "error")];
   assert.deepEqual(evenTries(broken).map((r) => `${r.setup} ${r.repeat}`).sort(), ["cheap 2", "strong 1"]);
+  // Tasks with the same id in two repos are evened apart: strong's one try is of the other repo's.
+  const apart = [run("cheap", 1, 1, "pass"), run("cheap", 1, 2, "pass"), { ...run("strong", 1, 1, "pass"), repo: "other" }];
+  assert.equal(evenTries(apart).length, 3);
   // A task only one setup tried keeps every try: there's nobody to be even with.
   assert.equal(evenTries([run("cheap", 1, 1, "pass"), run("cheap", 1, 2, "pass"), run("strong", 2, 1, "pass")]).length, 3);
 });
