@@ -38,6 +38,9 @@ server stores UTC.
 - On both pages, call no method of the Inertia form except `transform`, `clearErrors`, and
   `post` (Create) or `put` (Edit). In particular, don't copy errors into the form with
   `setError`.
+- Both pages must work with what `@/composables/useBlogPostForm` and
+  `@/composables/useAutoSave` export and return now. Don't make them rely on anything added
+  to those two files.
 - On the edit page, if sending fails with an exception, the user can submit again.
 
 **What the pages say**
