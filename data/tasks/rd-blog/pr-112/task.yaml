@@ -20,4 +20,4 @@ testFiles:
   - tests/frontend/pages/Admin/BlogPosts/PublishDate.test.ts
   - tests/frontend/pages/Admin/BlogPosts/Show.test.ts
   - tests/frontend/pages/BlogPost.test.ts
-instruction: ready
+instruction: draft
