@@ -9,11 +9,10 @@ The pilot on the 5.6 models is done (2026-12-28) and passes its "go on" test (**
 Step 7 is done (2026-12-28), and with it every build step; `recommend` and `backtest` now count
 every setup on the same number of tries. A failed grade names its tests, in the run's result and
 its log, and `run` refuses a setup or a task named twice, which it would have paid for twice.
-PR 112's instruction says which form methods to keep to (all 2026-12-29); it's a draft again
-until the owner has read it. Next are the two other tasks that may have the same trap, due before the next
-paid runs of each, reading literal text in a test report, due before the second repo's first
-check, and the second repo
-(**Follow-ups**). No paid step starts until the owner says so.
+PR 112's instruction says which form methods to keep to, and literal text in a test report isn't
+read as markup (all 2026-12-29); the instruction is a draft again until the owner has read it.
+Next are the two other tasks that may have the same trap, due before the next paid runs of each,
+and the second repo (**Follow-ups**). No paid step starts until the owner says so.
 
 ## The question
 
@@ -364,7 +363,6 @@ read anything before publishing it.
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
 | **Narrow stand-ins in other tasks' tests** | Before the next paid runs of PRs 107 and 113, with the owner's go-ahead | PR 112's trap could be in two more ready tasks, whose instructions also say to leave some failing tests. PR 107's page tests give the form only `post()` and `reset()`. PR 113's give it `clearErrors()`, `transform()` and `post()` or `put()`, with `setError()` on the edit page alone, and its instruction names only `setError`. Neither failed a run on the 5.6 models. Naming the calls in an instruction sets that task's results aside: 30 between the two now, and more for every run made before it's done, so waiting only costs more. PR 126 can stay as it is: its cache test has fakes with only `remember()` or only `flush()`, but its instruction doesn't say to leave failing tests, and the starting code has that test, so an agent can see it fail and fix its change. Rewording it would set aside 15 good results. Goes through `task-add` |
-| **Read literal text in a test report** as text | Before the second repo's first check | `src/junit.ts` looks for `<failure`, `<error`, `<skipped` and `</testcase>` inside CDATA too, so a passing test that printed `<error>` there would be graded as failed. The Vitest and Pest reports read so far escape such text instead, so `rd-blog` isn't affected. Goes through `pipeline-change`, and can change a grade. PR 11's audit found it |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |

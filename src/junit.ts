@@ -11,10 +11,15 @@ const decode = (s: string) =>
   s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) =>
     hex ? point(parseInt(hex, 16), all) : dec ? point(Number(dec), all) : (ENTITIES[name] ?? all));
 
+// Text a report marks as literal (CDATA), written with entities instead, as the reports of
+// Vitest and Pest have it. A test can print anything, and markup in it isn't the report's.
+const encode = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const plainText = (xml: string) => xml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, text: string) => encode(text));
+
 const attrsOf = (text: string) => Object.fromEntries([...text.matchAll(ATTR)].map(([, k, v]) => [k!, decode(v!)]));
 
 function* cases(xml: string): Generator<{ key: string; body: string }> {
-  for (const [, attrText = "", body = ""] of xml.matchAll(CASE)) {
+  for (const [, attrText = "", body = ""] of plainText(xml).matchAll(CASE)) {
     const attrs = attrsOf(attrText);
     // Pest writes file="path::test name"; Vitest puts the path in classname.
     const file = (attrs["file"] ?? attrs["classname"] ?? "").split("::")[0]!.replace(/^\/work\//, "");
@@ -56,8 +61,7 @@ export function junitWhy(xml: string): Map<string, string[]> {
 function whatItSaid(attrs: string, text: string): string[] {
   const split = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
   const message = split(attrsOf(attrs)["message"] ?? "");
-  // Text inside CDATA is literal, so only what's outside it is decoded.
-  const output = split(text.split(/(<!\[CDATA\[[\s\S]*?\]\]>)/).map((part) => (part.startsWith("<![CDATA[") ? part.slice(9, -3) : decode(part))).join(""));
+  const output = split(decode(text));
   // Vitest's output repeats the whole message, after the error's type on its first line
   // ("TypeError: ..."); pytest puts the place there. So a message line is dropped only when
   // the output has that whole line, or, for the first, has it after a colon.
