@@ -77,6 +77,12 @@ function number(name: string, value: string | undefined, min: number, max = Infi
   return n;
 }
 
+// Each run is planned from the names given, so one given twice would be paid for twice.
+function once(what: string, names: readonly string[] | undefined): void {
+  const again = names?.find((n, i) => names.indexOf(n) !== i);
+  if (again !== undefined) throw new UserError(`Name each ${what} once: ${again} is there twice or more`);
+}
+
 function oneOf<T extends string>(what: string, value: unknown, options: readonly T[]): T | undefined {
   if (value === undefined) return undefined;
   if (!options.includes(value as T)) throw new UserError(`${what} must be one of: ${options.join(", ")}`);
@@ -299,6 +305,8 @@ const commands: Record<string, () => Promise<void> | void> = {
     if (early !== undefined && flags.repeats !== undefined && Number(flags.repeats) !== looks!.tries) throw new UserError(`--stop-early runs ${looks!.tries} ${looks!.tries === 1 ? "try" : "tries"} of each task (stopEarly.tries in config/setups.yaml), so leave --repeats out`);
     const repeats = early !== undefined ? looks!.tries : number("repeats", flags.repeats ?? "1", 1, 20);
     if (!Number.isInteger(repeats)) throw new UserError("--repeats must be a whole number");
+    once("task", flags.task);
+    once("setup", flags.setup);
     const chosen = flags.task ? flags.task.map((id) => loadTask(repo.name, id)) : loadTasks(repo.name);
     const setups = flags.setup
       ? flags.setup.map((n) => config.setups.find((s) => s.name === n) ?? (() => { throw new UserError(`No setup named ${n}`); })())
