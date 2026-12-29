@@ -327,16 +327,18 @@ test("the proxy refuses any host that isn't on its list", async () => {
   }
 });
 
+// The real command, on the throwaway project.
+const cli = (...args: string[]) => {
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, "cli.ts"), ...args], { encoding: "utf8", env: { ...process.env, SAILPLAN_ROOT: root } });
+  return r.stdout + r.stderr;
+};
+
 test("the looks fixed in config decide what compare says and which runs a stop-early run still makes", () => {
   const three = [task, { ...task, id: "pr-2" }, { ...task, id: "pr-3" }];
   for (const t of three.slice(1)) config.saveTask(t, "Do it\n");
   for (const t of three) config.saveCheck(t, { inputs: config.checkInputs(t, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [], leftOut: [], quality: { before: {}, real: quality(config.qualityInputs(t, repo)) } });
   put("config/repos/app.yaml", JSON.stringify(repo));
   const write = (extra: object) => put("config/setups.yaml", JSON.stringify({ ...setups, minTasks: 2, marginPoints: 95, ...extra }));
-  const cli = (...args: string[]) => {
-    const r = spawnSync(process.execPath, [join(import.meta.dirname, "cli.ts"), ...args], { encoding: "utf8", env: { ...process.env, SAILPLAN_ROOT: root } });
-    return r.stdout + r.stderr;
-  };
   const run = (...args: string[]) => cli("run", "--repo", "app", "--setup", "cheap", "--setup", "strong", ...args);
   write({});
   assert.match(run("--stop-early", "cheap"), /--stop-early needs stopEarly in config\/setups\.yaml/);
@@ -396,6 +398,17 @@ test("the looks fixed in config decide what compare says and which runs a stop-e
 
   rmSync(join(root, "data/runs.jsonl"));
   for (const t of three.slice(1)) rmSync(config.taskDir("app", t.id), { recursive: true });
+});
+
+test("run refuses a setup or a task named twice, which would pay for each of its runs twice", () => {
+  put("config/setups.yaml", JSON.stringify(setups));
+  put("config/repos/app.yaml", JSON.stringify(repo));
+  config.saveTask(task, "Do it\n");
+  config.saveCheck(task, { inputs: config.checkInputs(task, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [], leftOut: [], quality: { before: {}, real: quality(config.qualityInputs(task, repo)) } });
+  const run = (...args: string[]) => cli("run", "--repo", "app", ...args);
+  assert.match(run("--setup", "cheap", "--setup", "strong", "--setup", "cheap"), /^Name each setup once: cheap is there twice or more\n$/);
+  assert.match(run("--setup", "cheap", "--task", task.id, "--task", task.id), new RegExp(`^Name each task once: ${task.id} is there twice or more\n$`));
+  assert.match(run("--setup", "cheap", "--setup", "strong", "--task", task.id), /^2 runs: 1 tasks/m);
 });
 
 // The real command, with only the agent's run replaced: each one passes at once and costs $1.
