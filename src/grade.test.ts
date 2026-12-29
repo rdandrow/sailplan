@@ -66,6 +66,17 @@ test("a message of several lines is logged once, line by line, with the place it
   assert.deepEqual(junitWhy(`<testcase classname="t" name="n"><error>${fits.join("\n")}</error></testcase>`).get("t::n"), fits);
 });
 
+test("a test that failed more than once says each of its failures", () => {
+  // As Vitest writes a test whose body and afterEach both threw. expect.soft gives several too.
+  const why = junitWhy(`<testcase classname="t" name="n">
+    <failure message="body broke" type="Error">\nError: body broke\n ❯ t.test.ts:9:115\n</failure>
+    <failure message="hook broke" type="Error">\nError: hook broke\n ❯ t.test.ts:9:50\n</failure>
+  </testcase>`);
+  assert.deepEqual(why.get("t::n"), ["Error: body broke", "❯ t.test.ts:9:115", "Error: hook broke", "❯ t.test.ts:9:50"]);
+  // So does a name used twice, where both tests failed.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure>one</failure></testcase><testcase classname="t" name="n"><error>two</error></testcase>').get("t::n"), ["one", "two"]);
+});
+
 test("text a report marks as literal is left as written, and nothing in a report can break the reading of it", () => {
   const cdata = (text: string) => junitWhy(`<testcase classname="t" name="n"><failure>before &amp; <![CDATA[${text}]]> &lt;after&gt;</failure></testcase>`).get("t::n");
   assert.deepEqual(cdata('expected "&lt;b&gt;" to equal "<b>"'), ['before & expected "&lt;b&gt;" to equal "<b>" <after>']);

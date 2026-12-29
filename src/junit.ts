@@ -32,7 +32,7 @@ export function parseJunit(xml: string): Map<string, boolean> {
   return results;
 }
 
-const WHY = /<(failure|error)\b((?:\s+[\w:.-]+\s*=\s*"[^"]*")*)\s*(?:\/>|>([\s\S]*?)<\/\1>)/;
+const WHY = /<(failure|error)\b((?:\s+[\w:.-]+\s*=\s*"[^"]*")*)\s*(?:\/>|>([\s\S]*?)<\/\1>)/g;
 // A long failure keeps its first lines and its last, where a runner says which line failed.
 const FIRST = 19, LAST = 4, WIDTH = 200;
 
@@ -41,17 +41,21 @@ const FIRST = 19, LAST = 4, WIDTH = 200;
 export function junitWhy(xml: string): Map<string, string[]> {
   const why = new Map<string, string[]>();
   for (const { key, body } of cases(xml)) {
-    const found = WHY.exec(body);
-    if (!found) { if (/<skipped\b/.test(body)) why.set(key, ["skipped"]); continue; }
-    const split = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
-    const message = split(attrsOf(found[2] ?? "")["message"] ?? "");
-    // Text inside CDATA is literal, so only what's outside it is decoded.
-    const output = split((found[3] ?? "").split(/(<!\[CDATA\[[\s\S]*?\]\]>)/).map((part) => (part.startsWith("<![CDATA[") ? part.slice(9, -3) : decode(part))).join(""));
-    // Vitest's output repeats the whole message, after the error's type on its first line.
-    // Only a message line that the output has is dropped, so nothing said is lost.
-    const lines = [...message.filter((m) => !output.some((o) => o.endsWith(m))), ...output].map((l) => l.slice(0, WIDTH));
-    const kept = lines.length > FIRST + 1 + LAST ? [...lines.slice(0, FIRST), "...", ...lines.slice(-LAST)] : lines;
-    why.set(key, [...(why.get(key) ?? []), ...kept]);
+    // A test can fail more than once: in its body and in a hook, or with expect.soft.
+    const failures = [...body.matchAll(WHY)].map(([, , attrs = "", text = ""]) => whatItSaid(attrs, text));
+    if (failures.length) why.set(key, [...(why.get(key) ?? []), ...failures.flat()]);
+    else if (/<skipped\b/.test(body)) why.set(key, ["skipped"]);
   }
   return why;
+}
+
+function whatItSaid(attrs: string, text: string): string[] {
+  const split = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
+  const message = split(attrsOf(attrs)["message"] ?? "");
+  // Text inside CDATA is literal, so only what's outside it is decoded.
+  const output = split(text.split(/(<!\[CDATA\[[\s\S]*?\]\]>)/).map((part) => (part.startsWith("<![CDATA[") ? part.slice(9, -3) : decode(part))).join(""));
+  // Vitest's output repeats the whole message, after the error's type on its first line.
+  // Only a message line that the output has is dropped, so nothing said is lost.
+  const lines = [...message.filter((m) => !output.some((o) => o.endsWith(m))), ...output].map((l) => l.slice(0, WIDTH));
+  return lines.length > FIRST + 1 + LAST ? [...lines.slice(0, FIRST), "...", ...lines.slice(-LAST)] : lines;
 }
