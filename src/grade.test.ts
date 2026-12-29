@@ -99,6 +99,20 @@ test("text a report marks as literal is left as written, and nothing in a report
   assert.deepEqual([...parseJunit('<testcase classname="t" name="&#9999999999;"><failure/></testcase>')], [["t::&#9999999999;", false]]);
 });
 
+test("literal text (CDATA) in a report is never read as its markup", () => {
+  const report = (body: string) => `<testcase classname="t" name="first">${body}</testcase><testcase classname="t" name="second"/>`;
+  const read = (body: string) => { const xml = report(body); return [[...parseJunit(xml).values()], junitWhy(xml).get("t::first")]; };
+  // A passing test that printed markup, as each tag the reader looks for.
+  for (const printed of ["<error>x</error>", "<failure>", "<skipped/>", "</testcase>", '<testcase classname="t" name="fake"><failure/></testcase>'])
+    assert.deepEqual(read(`<system-out><![CDATA[${printed}]]></system-out>`), [[true, true], undefined], printed);
+  // A failure is still one, and says all it said, not what the test printed.
+  assert.deepEqual(read("<system-out><![CDATA[<error>printed</error>]]></system-out><failure><![CDATA[got </failure> & </testcase> &lt;]]></failure>"), [[false, true], ["got </failure> & </testcase> &lt;"]]);
+  // XML writes a literal "]]>" as two sections.
+  assert.deepEqual(read("<failure><![CDATA[a ]]]]><![CDATA[> b]]></failure>"), [[false, true], ["a ]]> b"]]);
+  // One that never ends isn't literal text, so the tests in it still count.
+  assert.deepEqual(read("<failure><![CDATA[cut off</failure>")[0], [false, true]);
+});
+
 test("a name used twice passes only if both tests pass", () => {
   const r = parseJunit('<testcase name="a" file="f"/><testcase name="a" file="f"><failure/></testcase><testcase name="a" file="f"/>');
   assert.deepEqual([...r], [["f::a", false]]);
