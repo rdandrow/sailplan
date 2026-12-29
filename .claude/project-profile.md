@@ -117,7 +117,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
 - **PR body:** Summary, then the test plan `CLAUDE.md` lists (**Before opening a PR**,
   step 6). Scan the title and body with `scripts/scan-terms.sh` before posting (step 7).
   The repo is public: never name private repos, employers or people
-- **Audit fixes:** the audited PR's own branch
+- **Audit fixes:** the audited PR's own branch. A problem found outside the audited diff gets its own
+  small PR in the same session when fixing it changes no grade, sets no result aside and needs no
+  decision; only the rest goes in the plan's **Follow-ups**. Audits kept leaving small ones there
 
 ## Browser
 
