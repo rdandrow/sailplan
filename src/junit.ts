@@ -33,10 +33,11 @@ export function parseJunit(xml: string): Map<string, boolean> {
 }
 
 const WHY = /<(failure|error)\b((?:\s+[\w:.-]+\s*=\s*"[^"]*")*)\s*(?:\/>|>([\s\S]*?)<\/\1>)/;
-const LINES = 8, WIDTH = 200;
+// A long failure keeps its first lines and its last, where a runner says which line failed.
+const FIRST = 19, LAST = 4, WIDTH = 200;
 
-// What each test that didn't pass said, for the grading log: its message and the first
-// lines of its output, by the same key as parseJunit. Never used for a grade.
+// What each test that didn't pass said, for the grading log: its message and its output,
+// shortened, by the same key as parseJunit. Never used for a grade.
 export function junitWhy(xml: string): Map<string, string[]> {
   const why = new Map<string, string[]>();
   for (const { key, body } of cases(xml)) {
@@ -46,10 +47,10 @@ export function junitWhy(xml: string): Map<string, string[]> {
     const message = split(attrsOf(found[2] ?? "")["message"] ?? "");
     // Text inside CDATA is literal, so only what's outside it is decoded.
     const output = split((found[3] ?? "").split(/(<!\[CDATA\[[\s\S]*?\]\]>)/).map((part) => (part.startsWith("<![CDATA[") ? part.slice(9, -3) : decode(part))).join(""));
-    // Vitest starts the output with the whole message again, after the error's type.
-    const lines = message.length && output[0]?.endsWith(message[0]!) ? output : [...message, ...output];
-    const kept = lines.slice(0, LINES).map((l) => l.slice(0, WIDTH));
-    if (lines.length > LINES) kept[LINES - 1] = "...";
+    // Vitest's output repeats the whole message, after the error's type on its first line.
+    // Only a message line that the output has is dropped, so nothing said is lost.
+    const lines = [...message.filter((m) => !output.some((o) => o.endsWith(m))), ...output].map((l) => l.slice(0, WIDTH));
+    const kept = lines.length > FIRST + 1 + LAST ? [...lines.slice(0, FIRST), "...", ...lines.slice(-LAST)] : lines;
     why.set(key, [...(why.get(key) ?? []), ...kept]);
   }
   return why;

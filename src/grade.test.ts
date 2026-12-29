@@ -26,8 +26,8 @@ test("JUnit reports from Pest and Vitest are read", () => {
   ]);
 });
 
-test("what a failed test said is read from the report, cut to its first lines", () => {
-  const long = Array.from({ length: 12 }, (_, i) => `at frame ${i}`).join("\n");
+test("what a failed test said is read from the report, and a long one keeps its start and its end", () => {
+  const long = Array.from({ length: 40 }, (_, i) => `at frame ${i}`).join("\n");
   const why = junitWhy(`<testsuite>
     <testcase name="passes" file="tests/A.php::passes"/>
     <testcase classname="tests/b.test.ts" name="shows it"><failure message="form.setError is not a function" type="TypeError">TypeError: form.setError is not a function
@@ -42,7 +42,8 @@ test("what a failed test said is read from the report, cut to its first lines", 
   assert.deepEqual(why.get("tests/b.test.ts::shows it"), ["TypeError: form.setError is not a function", "❯ onError resources/js/Edit.vue:331:22 <anonymous>"]);
   assert.deepEqual(why.get("tests/A.php::fails"), ["Failed asserting that 404 is 200."]);
   const cut = why.get("tests/b.test.ts::throws")!;
-  assert.deepEqual([cut.length, cut[0]!.length, cut[1], cut.at(-1)], [8, 200, "at frame 0", "..."]);
+  // The end is where a runner says which line of the test failed.
+  assert.deepEqual([cut.length, cut[0]!.length, cut[1], cut[18], cut[19], cut[20], cut.at(-1)], [24, 200, "at frame 0", "at frame 17", "...", "at frame 36", "at frame 39"]);
   assert.deepEqual([why.get("tests/b.test.ts::later"), why.get("tests/b.test.ts::bare")], [["skipped"], []]);
 });
 
@@ -53,6 +54,16 @@ test("a message of several lines is logged once, line by line, with the place it
   assert.deepEqual(why, ["AssertionError: expected spy to be called with arguments: [ 'a' ]", "Received:", "1st call:", "[", "-   'a'", "+   'b'", "]", "❯ t.test.ts:12:17"]);
   // A message the output doesn't repeat is kept, each of its lines on its own.
   assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="one\ntwo">three</failure></testcase>').get("t::n"), ["one", "two", "three"]);
+  // Only the lines the output repeats are dropped: here it repeats the first and not the second.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="AssertionError: assert 1 == 2&#10; +  where 1 = f()">/w/test_x.py:5: AssertionError: assert 1 == 2</failure></testcase>').get("t::n"),
+    ["+  where 1 = f()", "/w/test_x.py:5: AssertionError: assert 1 == 2"]);
+  // A diff longer than the test above's still ends with the place it failed.
+  const diff = Array.from({ length: 30 }, (_, i) => `- line ${i}`).join("\n");
+  const long = junitWhy(`<testcase classname="t" name="n"><failure message="${diff}">AssertionError: ${diff}\n ❯ t.test.ts:12:17</failure></testcase>`).get("t::n")!;
+  assert.deepEqual([long.length, long[0], long[19], long.at(-1)], [24, "AssertionError: - line 0", "...", "❯ t.test.ts:12:17"]);
+  // Nothing is cut from one that fits.
+  const fits = Array.from({ length: 24 }, (_, i) => `at ${i}`);
+  assert.deepEqual(junitWhy(`<testcase classname="t" name="n"><error>${fits.join("\n")}</error></testcase>`).get("t::n"), fits);
 });
 
 test("text a report marks as literal is left as written, and nothing in a report can break the reading of it", () => {
