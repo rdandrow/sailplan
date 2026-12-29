@@ -3,8 +3,11 @@ import { test } from "node:test";
 import { claudeCommand, readClaude } from "./agents.ts";
 import { guessTraits, sizeOf, typeOf } from "./classify.ts";
 import { repo, setups, task } from "./fixtures.ts";
-import { checkTests, compare, earlierUnstable, score, visibleFailure, type Graded } from "./grade.ts";
-import { parseJunit } from "./junit.ts";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkTests, compare, earlierUnstable, noteScore, resultsNote, score, visibleFailure, type Graded } from "./grade.ts";
+import { junitWhy, parseJunit } from "./junit.ts";
 
 const graded = (results: Record<string, boolean>, extra: Partial<Graded> = {}): Graded => ({ prepared: true, applied: true, log: "", results: new Map(Object.entries(results)), ...extra });
 
@@ -21,6 +24,79 @@ test("JUnit reports from Pest and Vitest are read", () => {
     ['tests/A.php::it a > b & "c"', true], ["tests/A.php::fails", false],
     ["tests/b.test.ts::page > works", true], ["tests/b.test.ts::later", false], ["tests/b.test.ts::throws", false],
   ]);
+});
+
+test("what a failed test said is read from the report, and a long one keeps its start and its end", () => {
+  const long = Array.from({ length: 40 }, (_, i) => `at frame ${i}`).join("\n");
+  const why = junitWhy(`<testsuite>
+    <testcase name="passes" file="tests/A.php::passes"/>
+    <testcase classname="tests/b.test.ts" name="shows it"><failure message="form.setError is not a function" type="TypeError">TypeError: form.setError is not a function
+ ❯ onError resources/js/Edit.vue:331:22 &lt;anonymous&gt;</failure></testcase>
+    <testcase name="fails" file="tests/A.php::fails"><failure type="x"><![CDATA[Failed asserting that 404 is 200.]]></failure></testcase>
+    <testcase classname="tests/b.test.ts" name="throws"><error message="${"x".repeat(400)}">${long}</error></testcase>
+    <testcase classname="tests/b.test.ts" name="later"><skipped/></testcase>
+    <testcase classname="tests/b.test.ts" name="bare"><failure/></testcase>
+  </testsuite>`);
+  assert.deepEqual([...why.keys()], ["tests/b.test.ts::shows it", "tests/A.php::fails", "tests/b.test.ts::throws", "tests/b.test.ts::later", "tests/b.test.ts::bare"]);
+  // The message isn't repeated when the body starts with it.
+  assert.deepEqual(why.get("tests/b.test.ts::shows it"), ["TypeError: form.setError is not a function", "❯ onError resources/js/Edit.vue:331:22 <anonymous>"]);
+  assert.deepEqual(why.get("tests/A.php::fails"), ["Failed asserting that 404 is 200."]);
+  const cut = why.get("tests/b.test.ts::throws")!;
+  // The end is where a runner says which line of the test failed.
+  assert.deepEqual([cut.length, cut[0]!.length, cut[1], cut[18], cut[19], cut[20], cut.at(-1)], [24, 200, "at frame 0", "at frame 17", "...", "at frame 36", "at frame 39"]);
+  assert.deepEqual([why.get("tests/b.test.ts::later"), why.get("tests/b.test.ts::bare")], [["skipped"], []]);
+});
+
+test("a message of several lines is logged once, line by line, with the place it failed", () => {
+  // Vitest writes the whole message into the attribute, line breaks and all, and again in the body.
+  const message = "expected spy to be called with arguments: [ 'a' ]\n\nReceived:\n\n  1st call:\n\n  [\n-   'a'\n+   'b'\n  ]";
+  const why = junitWhy(`<testcase classname="t.test.ts" name="calls"><failure message="${message}" type="AssertionError">AssertionError: ${message}\n ❯ t.test.ts:12:17</failure></testcase>`).get("t.test.ts::calls")!;
+  assert.deepEqual(why, ["AssertionError: expected spy to be called with arguments: [ 'a' ]", "Received:", "1st call:", "[", "-   'a'", "+   'b'", "]", "❯ t.test.ts:12:17"]);
+  // For a spy, Vitest colors the message and not the output. XML can't hold the escape
+  // character, so only the rest of each color code is left. Copied from a real report.
+  const colored = "expected &quot;vi.fn()&quot; to be called with arguments: [ &apos;a&apos; ][90m\n\nReceived:\n\n[1m  1st vi.fn() call:\n\n[22m[2m  [[22m\n[32m-   &quot;a&quot;,[90m\n[31m+   &quot;b&quot;,[90m\n[2m  ][22m\n[39m[90m\n\nNumber of calls: [1m1[22m\n[39m";
+  const plain = "AssertionError: expected &quot;vi.fn()&quot; to be called with arguments: [ &apos;a&apos; ]\n\nReceived:\n\n  1st vi.fn() call:\n\n  [\n-   &quot;a&quot;,\n+   &quot;b&quot;,\n  ]\n\n\nNumber of calls: 1\n\n ❯ t.test.ts:8:58";
+  assert.deepEqual(junitWhy(`<testcase classname="t" name="n"><failure message="${colored}" type="AssertionError">\n${plain}\n</failure></testcase>`).get("t::n"),
+    ['AssertionError: expected "vi.fn()" to be called with arguments: [ \'a\' ]', "Received:", "1st vi.fn() call:", "[", '-   "a",', '+   "b",', "]", "Number of calls: 1", "❯ t.test.ts:8:58"]);
+  // Text that only looks like a color code is left in what's shown.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="rate(x[5m])">other</failure></testcase>').get("t::n"), ["rate(x[5m])", "other"]);
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="rate(x[5m])">Error: rate(x[5m])</failure></testcase>').get("t::n"), ["Error: rate(x[5m])"]);
+  // A message the output doesn't repeat is kept, each of its lines on its own.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="one\ntwo">three</failure></testcase>').get("t::n"), ["one", "two", "three"]);
+  // Only the lines the output repeats are dropped: here it repeats the first and not the second.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="AssertionError: assert 1 == 2&#10; +  where 1 = f()">/w/test_x.py:5: AssertionError: assert 1 == 2</failure></testcase>').get("t::n"),
+    ["+  where 1 = f()", "/w/test_x.py:5: AssertionError: assert 1 == 2"]);
+  // A line that's only the end of one in the output isn't repeated there.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="b&#10;1&#10;2">got ab&#10;line 31&#10;total: 2</failure></testcase>').get("t::n"), ["b", "1", "2", "got ab", "line 31", "total: 2"]);
+  // A diff longer than the test above's still ends with the place it failed.
+  const diff = Array.from({ length: 30 }, (_, i) => `- line ${i}`).join("\n");
+  const long = junitWhy(`<testcase classname="t" name="n"><failure message="${diff}">AssertionError: ${diff}\n ❯ t.test.ts:12:17</failure></testcase>`).get("t::n")!;
+  assert.deepEqual([long.length, long[0], long[19], long.at(-1)], [24, "AssertionError: - line 0", "...", "❯ t.test.ts:12:17"]);
+  // Nothing is cut from one that fits.
+  const fits = Array.from({ length: 24 }, (_, i) => `at ${i}`);
+  assert.deepEqual(junitWhy(`<testcase classname="t" name="n"><error>${fits.join("\n")}</error></testcase>`).get("t::n"), fits);
+});
+
+test("a test that failed more than once says each of its failures", () => {
+  // As Vitest writes a test whose body and afterEach both threw. expect.soft gives several too.
+  const why = junitWhy(`<testcase classname="t" name="n">
+    <failure message="body broke" type="Error">\nError: body broke\n ❯ t.test.ts:9:115\n</failure>
+    <failure message="hook broke" type="Error">\nError: hook broke\n ❯ t.test.ts:9:50\n</failure>
+  </testcase>`);
+  assert.deepEqual(why.get("t::n"), ["Error: body broke", "❯ t.test.ts:9:115", "Error: hook broke", "❯ t.test.ts:9:50"]);
+  // So does a name used twice, where both tests failed.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure>one</failure></testcase><testcase classname="t" name="n"><error>two</error></testcase>').get("t::n"), ["one", "two"]);
+  // A skipped test of the same name doesn't take the place of what the failed one said.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure>one</failure></testcase><testcase classname="t" name="n"><skipped/></testcase>').get("t::n"), ["one", "skipped"]);
+});
+
+test("text a report marks as literal is left as written, and nothing in a report can break the reading of it", () => {
+  const cdata = (text: string) => junitWhy(`<testcase classname="t" name="n"><failure>before &amp; <![CDATA[${text}]]> &lt;after&gt;</failure></testcase>`).get("t::n");
+  assert.deepEqual(cdata('expected "&lt;b&gt;" to equal "<b>"'), ['before & expected "&lt;b&gt;" to equal "<b>" <after>']);
+  // Not a character: String.fromCodePoint would throw, and a grade must not be lost to a log line.
+  assert.deepEqual(cdata("bad &#9999999999; here"), ["before & bad &#9999999999; here <after>"]);
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="&#9999999999; &#x110000;">&#xFFFFFFFF;</failure></testcase>').get("t::n"), ["&#9999999999; &#x110000;", "&#xFFFFFFFF;"]);
+  assert.deepEqual([...parseJunit('<testcase classname="t" name="&#9999999999;"><failure/></testcase>')], [["t::&#9999999999;", false]]);
 });
 
 test("a name used twice passes only if both tests pass", () => {
@@ -122,10 +198,44 @@ test("a run that never got to its tests doesn't hide a test whose other two runs
 
 test("an attempt has to pass the proof and not break the guards", () => {
   const check = { inputs: "", ok: true, reason: "", failToPass: ["new"], passToPass: ["old"], unstable: ["flaky"], leftOut: [] };
-  assert.deepEqual(score(check, graded({ new: true, old: true, flaky: false })), { passed: 2, total: 2, broke: [], reason: "all required tests pass" });
+  assert.deepEqual(score(check, graded({ new: true, old: true, flaky: false })), { passed: 2, total: 2, broke: [], failed: [], reason: "all required tests pass" });
   assert.match(score(check, graded({ new: true, old: false })).reason, /1 of 2 required tests fail, 1 of which passed before/);
   assert.equal(score(check, graded({})).passed, 0);
   assert.match(score(check, graded({}, { prepared: false })).reason, /doesn't build/);
+});
+
+test("a failed grade names the tests that failed, and which gave no result", () => {
+  const check = { inputs: "", ok: true, reason: "", failToPass: ["a::new"], passToPass: ["a::old", "b::one", "b::two", "b::three"], unstable: ["a::flaky"], leftOut: ["a::left"] };
+  const one = score(check, graded({ "a::new": true, "a::old": false, "b::one": true, "b::two": true, "b::three": true, "a::flaky": false, "a::left": false, "a::extra": false }));
+  // Only required tests: not one left out, one that's unstable, or one the check never saw.
+  assert.deepEqual(one.failed, ["a::old"]);
+  assert.equal(one.reason, "1 of 5 required tests fail, 1 of which passed before: a::old");
+  // A file that didn't load gives no results, which isn't the same as tests that ran and failed.
+  const many = score(check, graded({ "a::new": false, "a::old": true }));
+  assert.deepEqual(many.failed, ["a::new", "b::one (no result)", "b::three (no result)", "b::two (no result)"]);
+  assert.equal(many.reason, "4 of 5 required tests fail, 3 of which passed before: a::new, b::one (no result), b::three (no result), ...");
+  assert.deepEqual(score(check, graded({}, { prepared: false })).failed, [], "nothing ran, so no test is named");
+  assert.deepEqual(score(check, graded({}, { applied: false })).failed, [], "nothing ran, so no test is named");
+
+  const dir = mkdtempSync(join(tmpdir(), "sailplan-log-"));
+  const log = join(dir, "run.log");
+  writeFileSync(log, "$ tests\n");
+  noteScore(log, many);
+  assert.equal(readFileSync(log, "utf8"), "$ tests\n\n4 of 5 required tests fail, 3 of which passed before:\n  a::new\n  b::one (no result)\n  b::three (no result)\n  b::two (no result)\n");
+  writeFileSync(log, "");
+  noteScore(log, score(check, graded({ "a::new": true, "a::old": true, "b::one": true, "b::two": true, "b::three": true })));
+  assert.equal(readFileSync(log, "utf8"), "\nall required tests pass\n");
+  rmSync(dir, { recursive: true });
+  noteScore(join(dir, "gone", "run.log"), many); // a log that can't be written doesn't cost the run its grade
+});
+
+test("the log says what each results file held, since some runners print nothing about a failure", () => {
+  assert.equal(resultsNote(new Map([["a::x", true], ["a::z", false], ["a::y", false]])), "Results file: 3 tests, 2 failed or skipped:\n  a::y\n  a::z\n");
+  assert.equal(resultsNote(new Map([["a::x", true], ["a::z", false], ["a::y", false]]), new Map([["a::z", ["TypeError: no", "at x"]], ["a::x", ["never shown"]]])),
+    "Results file: 3 tests, 2 failed or skipped:\n  a::y\n  a::z\n      TypeError: no\n      at x\n");
+  assert.equal(resultsNote(new Map([["a::x", true]])), "Results file: 1 tests, 0 failed or skipped.\n");
+  assert.equal(resultsNote(new Map()), "Results file: 0 tests, 0 failed or skipped.\n", "a file with no tests in it was still written");
+  assert.equal(resultsNote(null), "No results file: the runner stopped before it wrote one, so none of its tests passed.\n");
 });
 
 test("a failure is visible only if a person without the hidden tests would see it", () => {

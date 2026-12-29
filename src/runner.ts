@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { API_HOST, API_KEY, attempt, NOTHING_LOADED, promptFor, type Attempt } from "./agents.ts";
 import { appendRun, at, checkInputs, instruction, loadCheck, qualityInputs, taskHash, UserError } from "./config.ts";
 import { installExtras, resolveExtras, runSetupHash, unavailable } from "./extras.ts";
-import { agentPatch, existingTests, grade, measureQuality, score, visibleFailure } from "./grade.ts";
+import { agentPatch, existingTests, grade, measureQuality, noteScore, score, visibleFailure } from "./grade.ts";
 import { changeOf, combine, unmeasured } from "./quality.ts";
 import { buildImage, Sandbox, stopping } from "./sandbox.ts";
 import type { RepoConfig, RunRecord, Setup, SetupsConfig, Task } from "./types.ts";
@@ -134,6 +134,7 @@ export async function runTrial(t: Trial, repo: RepoConfig, c: SetupsConfig, exec
     const existing = await existingTests(task, repo);
     const g = await grade(image, task, repo, patch, `${name}.log`);
     const s = score(check, g);
+    noteScore(g.log, s);
     result = { ...record, outcome: s.passed === s.total ? "pass" : "fail", reason: s.reason, visible: visibleFailure(g, s, existing), testsPassed: s.passed };
     applied = g.applied;
   } catch (e) {

@@ -80,7 +80,7 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   `node --test --test-name-pattern="<text>" <file>`
 - **Scoped runs:** n/a (single package)
 - **E2E:** `npm run e2e` (`src/e2e.ts rd-blog pr-38`): builds the task's image, starts a
-  sandbox, and checks the network block, grading, and that the kit loads (with a key the
+  sandbox, and checks the network block, grading and its log, and that the kit loads (with a key the
   API refuses, so nothing is spent). Then `src/e2e-quality.ts rd-blog pr-126` checks that
   each quality check finds a deliberate mistake and that a crashed one isn't measured. PR
   126 is the only ready task with PHPStan. Needs Docker, `../rd-blog` and `../agent-skills-kit`,
@@ -179,6 +179,9 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
   - A rule that skips or stops paid runs: run the real command with only the agent stubbed
     (`runStubbed` in `src/runner.test.ts`), with each setup in turn as the baseline, one that
     can't run every task among them. PR 10's audit found paid runs that no look could read
+  - A reader of a tool's report: have the real tool, in a task's image, write the awkward cases (two
+    failures in one test, a hook that throws, a name used twice, colored output) and read those. PR
+    11's audit found failures lost and logged twice that reports written by hand didn't show
 - **Probes:** a scratch script in the scratchpad that imports `src/*.ts` by absolute
   path, with `SAILPLAN_ROOT` set to a throwaway copy of the project
 - **Report:** always post it, as a PR comment headed "Audit report", once the owner has

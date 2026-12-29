@@ -7,8 +7,10 @@ Status: **steps 0 to 6 done** (2026-12-23), and the flaky test is out of the gra
 (2026-12-26). The first 14 paid runs were made on the 5.5 models (2026-12-27) and are set aside.
 The pilot on the 5.6 models is done (2026-12-28) and passes its "go on" test (**Paid runs**, B).
 Step 7 is done (2026-12-28), and with it every build step; `recommend` and `backtest` now count
-every setup on the same number of tries. Next are the follow-ups due before the next paid runs,
-and the second repo (**Follow-ups**). No paid step starts until the owner says so.
+every setup on the same number of tries. A failed grade names its tests, in the run's result and
+its log (2026-12-29). Next are two follow-ups due before paid runs, refusing a setup named twice
+(before any) and PR 112's instruction (before any of that task), and the second repo
+(**Follow-ups**). No paid step starts until the owner says so.
 
 ## The question
 
@@ -300,7 +302,7 @@ compare the setups.
   them would show nothing. C needs tasks that some setup fails, not only more tasks.
 - **Tries mostly agree.** Of the 14 pairs of task and setup, one had tries that disagreed.
 - **The one failure was the task's fault.** It was PR 112 with `sonnet-kit`, try 3; the other four
-  tries passed. The log doesn't name the test (**Follow-ups**, below), so the saved patch was graded
+  tries passed. The log didn't name the test or what it said (it does since 2026-12-29), so the saved patch was graded
   again, twice, with the same result: `EditConflict.test.ts`, "does the same when the form uploads
   an image", which the starting code passed. To show the server's errors after an image upload, the
   patch calls `form.setError()`, which that test's fake form doesn't have. With that one line
@@ -354,9 +356,9 @@ read anything before publishing it.
 | **Second repo**: `qa-evidence-toolkit` | The pilot passes B's "go on" test | **Required for an answer about the kit.** Up to 19 candidate PRs, mostly features. First count how many are newer than the kit |
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
-| **Name the tests that failed** in the log | Before the next paid runs | The log of a grading shows which PHP tests failed, but for the frontend tests only that the results file was written. Judging such a failure means grading the run again. Goes through `pipeline-change` |
 | **Make PR 112's instruction fair** | Before the next paid runs of PR 112 | It asks for the server's error to be shown and says to leave tests whose mocks lack something, but a hidden test fails a change that calls `form.setError()` when an image upload is rejected, because its fake form lacks it (B, above). Say which form methods to keep to, without giving the fix away, and look for the same trap in the other tasks. Goes through `task-add`. Changing it sets aside the task's 15 results on the 5.6 models, which cost $18.72 |
 | **Refuse a setup named twice** in `run` | Before the next paid runs | `run --setup opus --setup opus` plans, and pays for, every run twice, and with `--stop-early` counts one comparison too many. `compare` refuses it already. PR 10's audit found it |
+| **Read literal text in a test report** as text | Before the second repo's first check | `src/junit.ts` looks for `<failure`, `<error`, `<skipped` and `</testcase>` inside CDATA too, so a passing test that printed `<error>` there would be graded as failed. The Vitest and Pest reports read so far escape such text instead, so `rd-blog` isn't affected. Goes through `pipeline-change`, and can change a grade. PR 11's audit found it |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |

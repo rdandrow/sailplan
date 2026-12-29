@@ -3,14 +3,15 @@
 // The task must have passed its check. Results aren't saved.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { API_HOST, API_KEY, claudeCommand, NOTHING_LOADED, readClaude, type Attempt } from "./agents.ts";
-import { loadCheck, loadRepo, loadSetups, loadTask, ROOT } from "./config.ts";
+import { at, loadCheck, loadRepo, loadSetups, loadTask, ROOT } from "./config.ts";
 import { EXTRAS_DIR, installExtras, unavailable } from "./extras.ts";
 import { agentPatch, solutionPatch } from "./grade.ts";
 import { notLoaded, runTrial } from "./runner.ts";
 import { buildImage, Sandbox, writeLog } from "./sandbox.ts";
-import type { Setup } from "./types.ts";
+import type { RunRecord, Setup } from "./types.ts";
 
 // Free by design: no real key ever reaches a sandbox from here.
 delete process.env[API_KEY];
@@ -23,6 +24,8 @@ const setup = { name: "e2e", agent: "command", command: "true", enabled: true } 
 const done: Attempt = { status: "finished", reason: "", costUsd: 0, costMeasured: true, turns: null, transcript: "", ...NOTHING_LOADED, skillsUsed: [] };
 const trial = (act: (box: Sandbox) => Promise<unknown>) => runTrial({ task, setup, repeat: 1 }, repo, config, async (box) => { await act(box); return done; });
 const ok = (what: string) => console.log(`ok: ${what}`);
+// The grading log of a run made here, named as runTrial names it.
+const logOf = (r: RunRecord) => readFileSync(at("work", "logs", `${r.repo}-${r.task}-${r.setup}-${r.repeat}-${r.at.replace(/[:.]/g, "")}.log`), "utf8");
 
 const image = await buildImage(task, repo, config.claudeCodeVersion);
 const box = await Sandbox.start(image, repo, { allowHosts: [API_HOST] });
@@ -98,6 +101,7 @@ ok("a run stopped at its limit fails, where a person would see it");
 assert.ok(repo.prepare.length > 0, "this repo has no build step to break");
 const unbuilt = await trial((b) => b.must("echo '{' > package.json"));
 assert.deepEqual([unbuilt.outcome, unbuilt.reason, unbuilt.visible], ["fail", "its code doesn't build", true]);
+assert.ok(logOf(unbuilt).endsWith("\nits code doesn't build\n"));
 ok("code that doesn't build fails, where a person would see it");
 
 const cheat = await trial((b) => b.must(`echo '// hi' > cheat.txt; rm -rf ${repo.overlay.join(" ")}; git add -A; git -c user.name=a -c user.email=a@localhost commit -qm cheat`));
@@ -106,6 +110,13 @@ assert.ok(cheat.testsPassed < cheat.testsTotal);
 // Its tests gave results, and the ones that fail are in files the starting code didn't have.
 assert.equal(cheat.visible, false);
 ok(`deleting the tests fails (${cheat.reason})`);
+const cheatLog = logOf(cheat);
+// What the results file held: a failed test, and under it what that test said.
+assert.match(cheatLog, /^Results file: \d+ tests, [1-9]\d* failed or skipped:\n  \S.*::.*\n {6}\S/m);
+// The grade comes last, with every required test that failed.
+const [, count, named] = /\n(\d+) of \d+ required tests fail.*:\n((?:  \S.*\n)+)$/.exec(cheatLog) ?? [];
+assert.deepEqual([Number(count), named?.trimEnd().split("\n").length], [cheat.testsTotal - cheat.testsPassed, cheat.testsTotal - cheat.testsPassed]);
+ok("its grading log names every required test that failed, and says what the failed tests said");
 
 const patch = await solutionPatch(task, repo);
 const real = await trial(async (b) => {
@@ -113,4 +124,5 @@ const real = await trial(async (b) => {
   await b.must("git apply --whitespace=nowarn /tmp/p && git add -A && git -c user.name=a -c user.email=a@localhost commit -qm work");
 });
 assert.deepEqual([real.outcome, real.testsPassed, real.visible], ["pass", real.testsTotal, false], real.reason);
+assert.match(logOf(real), /^Results file: \d+ tests, 0 failed or skipped\.\n[^]*\nall required tests pass\n$/m);
 ok(`the real change passes all ${real.testsTotal} required tests, even when the agent commits it`);
