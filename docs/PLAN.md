@@ -8,8 +8,8 @@ Status: **steps 0 to 6 done** (2026-12-23), and the flaky test is out of the gra
 The pilot on the 5.6 models is done (2026-12-28) and passes its "go on" test (**Paid runs**, B).
 Step 7 is done (2026-12-28), and with it every build step; `recommend` and `backtest` now count
 every setup on the same number of tries. A failed grade names its tests, in the run's result and
-its log (2026-12-29). Next are PR 112's instruction, due before the next paid runs of it, and the
-second repo (**Follow-ups**). No paid step starts until the owner says so.
+its log, and PR 112's instruction says which form methods to keep to (both 2026-12-29). Next is
+the second repo (**Follow-ups**). No paid step starts until the owner says so.
 
 ## The question
 
@@ -50,7 +50,8 @@ early at looks fixed in advance (off until the owner sets the looks).
 Setups can load plugins, instructions, settings and the repo's own `.claude` files, and
 `sonnet-kit` is set up as decisions 1 and 3 describe. Seven tasks pass their checks, and
 five have a finished instruction: PRs 38, 107, 112, 113 and 126.
-Real agents have made 84 runs: 14 on the 5.5 models, set aside, and 70 on the 5.6 models.
+Real agents have made 84 runs: 14 on the 5.5 models, set aside, and 70 on the 5.6 models. Of
+those 70, PR 112's 15 are set aside too, since its instruction changed (2026-12-29); 55 count.
 
 ## Decisions
 
@@ -306,7 +307,8 @@ compare the setups.
   patch calls `form.setError()`, which that test's fake form doesn't have. With that one line
   setting the errors directly instead, all 429 tests pass. The agent saw the test fail and left it,
   because the instruction says to leave tests whose mocks lack something the change needs: the same
-  trap as PR 113's on the 5.5 models. The instruction isn't changed yet (**Follow-ups**, below).
+  trap as PR 113's on the 5.5 models. The instruction was changed on 2026-12-29: it says to show `form.errors.published_at`, and which
+  form methods the pages may call. That set aside PR 112's 15 results, which cost $18.72.
 - **The kit's skills are used now.** 19 of the 20 `sonnet-kit` runs used `kit-dev:work-step`, and
   2 used `kit-testing:review-tests`. On the four tasks both did, a `sonnet-kit` run cost $1.08 on average
   and a `sonnet` run $0.63.
@@ -354,7 +356,7 @@ read anything before publishing it.
 | **Second repo**: `qa-evidence-toolkit` | The pilot passes B's "go on" test | **Required for an answer about the kit.** Up to 19 candidate PRs, mostly features. First count how many are newer than the kit |
 | **Learning from everyday work** | Keelson's event log records real sessions | Free evidence, but weaker: harder tasks tend to go to stronger models. Feeds Keelson steps 6.4 and 6.5 |
 | **Non-coding tasks** with a checkable answer | The triage module in `qa-evidence-toolkit` is being built | Likely far cheaper per run, so 100 tasks becomes affordable |
-| **Make PR 112's instruction fair** | Before the next paid runs of PR 112 | It asks for the server's error to be shown and says to leave tests whose mocks lack something, but a hidden test fails a change that calls `form.setError()` when an image upload is rejected, because its fake form lacks it (B, above). Say which form methods to keep to, without giving the fix away, and look for the same trap in the other tasks. Goes through `task-add`. Changing it sets aside the task's 15 results on the 5.6 models, which cost $18.72 |
+| **Narrow stand-ins in other tasks' tests** | One of these tasks fails a run that way, or before its results are relied on in C | PR 112's trap could be in three more ready tasks. PR 107's page tests give the form only `post()` and `reset()`. PR 113's give it `clearErrors()`, `transform()` and `post()` or `put()`, with `setError()` on the edit page alone, and its instruction names only `setError`. PR 126 is graded with the blog cache test whose fake cache has only `remember()`, which its instruction doesn't mention. None failed a run on the 5.6 models (55 tries). Naming the calls in an instruction sets that task's results aside, so it waits for a reason. Goes through `task-add` |
 | **A second agent**, such as Codex | The second repo is done | Needs an adapter, its API host allowed, and its CLI in the image |
 
 | **A check on PRs** that change the kit's skills | `compare` has given a useful answer about the kit | Runs a small set of tasks before and after, with a spending limit |

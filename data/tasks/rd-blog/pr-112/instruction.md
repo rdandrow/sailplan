@@ -34,7 +34,10 @@ server stores UTC.
 - A value that isn't a real date (such as `12026-01-15T15:00`) is sent as it is, so the
   server can reject it. Years before 1000 must work, and keep a four-digit year in the
   box, such as `0026-06-15T...`.
-- Show the server's `published_at` error on both pages.
+- Show the form's `published_at` error (`form.errors.published_at`) on both pages.
+- On both pages, call no method of the Inertia form except `transform`, `clearErrors`, and
+  `post` (Create) or `put` (Edit). In particular, don't copy errors into the form with
+  `setError`.
 - On the edit page, if sending fails with an exception, the user can submit again.
 
 **What the pages say**
