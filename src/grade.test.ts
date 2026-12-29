@@ -3,7 +3,10 @@ import { test } from "node:test";
 import { claudeCommand, readClaude } from "./agents.ts";
 import { guessTraits, sizeOf, typeOf } from "./classify.ts";
 import { repo, setups, task } from "./fixtures.ts";
-import { checkTests, compare, earlierUnstable, score, visibleFailure, type Graded } from "./grade.ts";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkTests, compare, earlierUnstable, noteScore, resultsNote, score, visibleFailure, type Graded } from "./grade.ts";
 import { parseJunit } from "./junit.ts";
 
 const graded = (results: Record<string, boolean>, extra: Partial<Graded> = {}): Graded => ({ prepared: true, applied: true, log: "", results: new Map(Object.entries(results)), ...extra });
@@ -122,10 +125,41 @@ test("a run that never got to its tests doesn't hide a test whose other two runs
 
 test("an attempt has to pass the proof and not break the guards", () => {
   const check = { inputs: "", ok: true, reason: "", failToPass: ["new"], passToPass: ["old"], unstable: ["flaky"], leftOut: [] };
-  assert.deepEqual(score(check, graded({ new: true, old: true, flaky: false })), { passed: 2, total: 2, broke: [], reason: "all required tests pass" });
+  assert.deepEqual(score(check, graded({ new: true, old: true, flaky: false })), { passed: 2, total: 2, broke: [], failed: [], reason: "all required tests pass" });
   assert.match(score(check, graded({ new: true, old: false })).reason, /1 of 2 required tests fail, 1 of which passed before/);
   assert.equal(score(check, graded({})).passed, 0);
   assert.match(score(check, graded({}, { prepared: false })).reason, /doesn't build/);
+});
+
+test("a failed grade names the tests that failed, and which gave no result", () => {
+  const check = { inputs: "", ok: true, reason: "", failToPass: ["a::new"], passToPass: ["a::old", "b::one", "b::two", "b::three"], unstable: ["a::flaky"], leftOut: ["a::left"] };
+  const one = score(check, graded({ "a::new": true, "a::old": false, "b::one": true, "b::two": true, "b::three": true, "a::flaky": false, "a::left": false, "a::extra": false }));
+  // Only required tests: not one left out, one that's unstable, or one the check never saw.
+  assert.deepEqual(one.failed, ["a::old"]);
+  assert.equal(one.reason, "1 of 5 required tests fail, 1 of which passed before: a::old");
+  // A file that didn't load gives no results, which isn't the same as tests that ran and failed.
+  const many = score(check, graded({ "a::new": false, "a::old": true }));
+  assert.deepEqual(many.failed, ["a::new", "b::one (no result)", "b::three (no result)", "b::two (no result)"]);
+  assert.equal(many.reason, "4 of 5 required tests fail, 3 of which passed before: a::new, b::one (no result), b::three (no result), ...");
+  assert.deepEqual(score(check, graded({}, { prepared: false })).failed, [], "nothing ran, so no test is named");
+
+  const dir = mkdtempSync(join(tmpdir(), "sailplan-log-"));
+  const log = join(dir, "run.log");
+  writeFileSync(log, "$ tests\n");
+  noteScore(log, many);
+  assert.equal(readFileSync(log, "utf8"), "$ tests\n\n4 of 5 required tests fail, 3 of which passed before:\n  a::new\n  b::one (no result)\n  b::three (no result)\n  b::two (no result)\n");
+  writeFileSync(log, "");
+  noteScore(log, score(check, graded({ "a::new": true, "a::old": true, "b::one": true, "b::two": true, "b::three": true })));
+  assert.equal(readFileSync(log, "utf8"), "\nall required tests pass\n");
+  rmSync(dir, { recursive: true });
+  noteScore(join(dir, "gone", "run.log"), many); // a log that can't be written doesn't cost the run its grade
+});
+
+test("the log says what each results file held, since some runners print nothing about a failure", () => {
+  assert.equal(resultsNote(new Map([["a::x", true], ["a::z", false], ["a::y", false]])), "Results file: 3 tests, 2 failed or skipped:\n  a::y\n  a::z\n");
+  assert.equal(resultsNote(new Map([["a::x", true]])), "Results file: 1 tests, 0 failed or skipped.\n");
+  assert.equal(resultsNote(new Map()), "Results file: 0 tests, 0 failed or skipped.\n", "a file with no tests in it was still written");
+  assert.equal(resultsNote(null), "No results file: the runner stopped before it wrote one, so none of its tests passed.\n");
 });
 
 test("a failure is visible only if a person without the hidden tests would see it", () => {

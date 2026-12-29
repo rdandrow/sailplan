@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import { checkInputs, leftOutOf, loadCheck, qualityInputs, saveCheck } from "./config.ts";
 import { matchesAny } from "./classify.ts";
 import { run } from "./exec.ts";
@@ -45,12 +46,23 @@ async function gradeTree(image: string, task: Task, repo: RepoConfig, patch: Buf
       log += `$ ${command}\n${r.stdout}${r.stderr}\n`;
       // No report means the runner itself stopped, so none of its tests passed.
       const xml = await box.sh(`cat ${junit}`);
-      if (xml.code === 0) for (const [name, passed] of parseJunit(xml.stdout.toString())) results.set(name, passed);
+      const found = xml.code === 0 ? parseJunit(xml.stdout.toString()) : null;
+      for (const [name, passed] of found ?? []) results.set(name, passed);
+      log += `${resultsNote(found)}\n`;
     }
     return { prepared: true, applied: true, results, log: writeLog(logName, log) };
   } finally {
     await box.close();
   }
+}
+
+// What one test command's results file held, for the grading log. What a runner prints
+// can't be relied on for it: Vitest's JUnit reporter prints only that the file was written,
+// so a failure there could be judged only by grading the run again.
+export function resultsNote(results: ReadonlyMap<string, boolean> | null): string {
+  if (!results) return "No results file: the runner stopped before it wrote one, so none of its tests passed.\n";
+  const failed = [...results].filter(([, passed]) => !passed).map(([name]) => name).sort();
+  return `Results file: ${results.size} tests, ${failed.length} failed or skipped${failed.length ? ":" : "."}\n${failed.map((n) => `  ${n}\n`).join("")}`;
 }
 
 // Runs the repo's quality checks on the starting code, plus a patch if there is one. In a
@@ -197,19 +209,33 @@ export async function checkTask(image: string, task: Task, repo: RepoConfig, say
   return { ...result, quality: { before: issues, real } };
 }
 
-// broke: the required tests that passed before the change and don't now.
-export type Score = { passed: number; total: number; broke: string[]; reason: string };
+// broke: the required tests that passed before the change and don't now. failed: every
+// required test that didn't pass, marked when it gave no result at all (its file didn't load,
+// or the runner stopped). Empty when the tests never ran.
+export type Score = { passed: number; total: number; broke: string[]; failed: string[]; reason: string };
 
 export function score(check: CheckResult, graded: Graded): Score {
   const required = [...check.failToPass, ...check.passToPass];
   const passed = required.filter((n) => graded.results.get(n) === true).length;
   const broke = check.passToPass.filter((n) => graded.results.get(n) !== true);
+  const ran = graded.applied && graded.prepared;
+  const failed = !ran ? [] : required.filter((n) => graded.results.get(n) !== true).sort().map((n) => (graded.results.has(n) ? n : `${n} (no result)`));
   const reason =
     !graded.applied ? "its patch doesn't apply"
     : !graded.prepared ? "its code doesn't build"
     : passed === required.length ? "all required tests pass"
-    : `${required.length - passed} of ${required.length} required tests fail${broke.length ? `, ${broke.length} of which passed before` : ""}`;
-  return { passed, total: required.length, broke, reason };
+    : `${failCount(required.length - passed, required.length, broke.length)}: ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ", ..." : ""}`;
+  return { passed, total: required.length, broke, failed, reason };
+}
+
+const failCount = (failed: number, total: number, broke: number) => `${failed} of ${total} required tests fail${broke ? `, ${broke} of which passed before` : ""}`;
+
+// Adds the grade to a run's grading log, with every required test that failed by name. A log
+// that can't be written must not cost a run its grade, so it never throws.
+export function noteScore(logPath: string, s: Score): void {
+  try {
+    appendFileSync(logPath, s.failed.length ? `\n${failCount(s.failed.length, s.total, s.broke.length)}:\n${s.failed.map((n) => `  ${n}\n`).join("")}` : `\n${s.reason}\n`);
+  } catch { /* the grade is still recorded */ }
 }
 
 // Whether a person without the hidden tests would see that this graded attempt failed: it
