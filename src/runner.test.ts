@@ -5,6 +5,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import type { RunRecord } from "./types.ts";
 
 // A throwaway project, set before config.ts is loaded.
@@ -393,5 +394,51 @@ test("the looks fixed in config decide what compare says and which runs a stop-e
   assert.match(cli("simulate"), /tested at 2, 3 tasks \(stopEarly in config\/setups\.yaml\)/);
 
   rmSync(join(root, "data/runs.jsonl"));
+  for (const t of three.slice(1)) rmSync(config.taskDir("app", t.id), { recursive: true });
+});
+
+// The real command, with only the agent's run replaced: each one passes at once and costs $1.
+// The stub stands in for runner.ts where cli.ts imports it, so nothing here can be paid for.
+function runStubbed(...args: string[]): string {
+  const runner = JSON.stringify(new URL("./runner.ts", import.meta.url).href);
+  put("stub.mjs", `
+    export * from ${runner};
+    import { runAll as real } from ${runner};
+    import { appendRun, taskHash } from ${JSON.stringify(new URL("./config.ts", import.meta.url).href)};
+    import { runSetupHash } from ${JSON.stringify(new URL("./extras.ts", import.meta.url).href)};
+    import { record } from ${JSON.stringify(new URL("./fixtures.ts", import.meta.url).href)};
+    export const runAll = (trials, repo, c, maxUsd, say, _one, _save, skip) => real(trials, repo, c, maxUsd, say, async (t) => record({
+      at: new Date().toISOString(), task: t.task.id, taskHash: taskHash(t.task, repo), setup: t.setup.name, setupHash: runSetupHash(t.setup, c, t.task, repo), repeat: t.repeat,
+    }), appendRun, skip);`);
+  put("hook.mjs", `
+    import { registerHooks } from "node:module";
+    registerHooks({ resolve: (name, context, next) => name === "./runner.ts" && context.parentURL?.endsWith("/cli.ts") ? { url: ${JSON.stringify(pathToFileURL(join(root, "stub.mjs")).href)}, shortCircuit: true } : next(name, context) });`);
+  const r = spawnSync(process.execPath, ["--import", pathToFileURL(join(root, "hook.mjs")).href, join(import.meta.dirname, "cli.ts"), "run", ...args], { encoding: "utf8", env: { ...process.env, SAILPLAN_ROOT: root, ANTHROPIC_API_KEY: "stub" } });
+  return r.stdout + r.stderr;
+}
+
+test("a live run with --stop-early finishes each task in turn, reads every repo's results, and stops at a clear answer", () => {
+  const c = { ...setups, minTasks: 2, marginPoints: 95, stopEarly: { lookAt: [2, 3], tries: 2 } };
+  put("config/setups.yaml", JSON.stringify(c));
+  const other = { ...repo, name: "other" };
+  for (const r of [repo, other]) put(`config/repos/${r.name}.yaml`, JSON.stringify(r));
+  const three = ["pr-1", "pr-2", "pr-3"].map((id) => ({ ...task, id }));
+  for (const t of three) {
+    config.saveTask(t, "Do it\n");
+    config.saveCheck(t, { inputs: config.checkInputs(t, repo), ok: true, reason: "", failToPass: ["a"], passToPass: [], unstable: [], leftOut: [], quality: { before: {}, real: quality(config.qualityInputs(t, repo)) } });
+  }
+  // One task of another repo, with the same id as one here, is finished already.
+  const elsewhere = { ...task, repo: "other" };
+  config.saveTask(elsewhere, "Do it\n");
+  for (const s of agents) for (const repeat of [1, 2]) config.appendRun(record({ repo: "other", setup: s.name, repeat, taskHash: config.taskHash(elsewhere, other), setupHash: config.setupHash(s, c) }));
+
+  const said = runStubbed("--repo", "app", "--setup", "cheap", "--setup", "strong", "--stop-early", "cheap", "--yes", "--max-usd", "100");
+  assert.deepEqual([...said.matchAll(/^(pr-\d with \w+, try \d)\.\.\./gm)].map((m) => m[1]), ["pr-1 with cheap, try 1", "pr-1 with strong, try 1", "pr-1 with cheap, try 2", "pr-1 with strong, try 2"], said);
+  assert.match(said, /No more runs with strong: against cheap the answer is "no real difference", from the look at 2 tasks\n/);
+  assert.match(said, /\n4 of 12 runs done, \$4\.00 spent\./);
+
+  rmSync(join(root, "data/runs.jsonl"));
+  rmSync(join(root, "data/tasks/other"), { recursive: true });
+  rmSync(join(root, "config/repos/other.yaml"));
   for (const t of three.slice(1)) rmSync(config.taskDir("app", t.id), { recursive: true });
 });
