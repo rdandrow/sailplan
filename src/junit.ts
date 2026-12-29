@@ -43,8 +43,9 @@ export function junitWhy(xml: string): Map<string, string[]> {
   for (const { key, body } of cases(xml)) {
     // A test can fail more than once: in its body and in a hook, or with expect.soft.
     const failures = [...body.matchAll(WHY)].map(([, , attrs = "", text = ""]) => whatItSaid(attrs, text));
+    if (failures.length === 0 && /<skipped\b/.test(body)) failures.push(["skipped"]);
+    // Two tests can share a name, so what the first said is kept.
     if (failures.length) why.set(key, [...(why.get(key) ?? []), ...failures.flat()]);
-    else if (/<skipped\b/.test(body)) why.set(key, ["skipped"]);
   }
   return why;
 }

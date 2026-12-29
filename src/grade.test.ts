@@ -75,6 +75,8 @@ test("a test that failed more than once says each of its failures", () => {
   assert.deepEqual(why.get("t::n"), ["Error: body broke", "❯ t.test.ts:9:115", "Error: hook broke", "❯ t.test.ts:9:50"]);
   // So does a name used twice, where both tests failed.
   assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure>one</failure></testcase><testcase classname="t" name="n"><error>two</error></testcase>').get("t::n"), ["one", "two"]);
+  // A skipped test of the same name doesn't take the place of what the failed one said.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure>one</failure></testcase><testcase classname="t" name="n"><skipped/></testcase>').get("t::n"), ["one", "skipped"]);
 });
 
 test("text a report marks as literal is left as written, and nothing in a report can break the reading of it", () => {
