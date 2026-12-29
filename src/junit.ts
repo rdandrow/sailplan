@@ -55,8 +55,11 @@ function whatItSaid(attrs: string, text: string): string[] {
   const message = split(attrsOf(attrs)["message"] ?? "");
   // Text inside CDATA is literal, so only what's outside it is decoded.
   const output = split(text.split(/(<!\[CDATA\[[\s\S]*?\]\]>)/).map((part) => (part.startsWith("<![CDATA[") ? part.slice(9, -3) : decode(part))).join(""));
-  // Vitest's output repeats the whole message, after the error's type on its first line.
-  // Only a message line that the output has is dropped, so nothing said is lost.
-  const lines = [...message.filter((m) => !output.some((o) => o.endsWith(m))), ...output].map((l) => l.slice(0, WIDTH));
+  // Vitest's output repeats the whole message, after the error's type on its first line
+  // ("TypeError: ..."); pytest puts the place there. So a message line is dropped only when
+  // the output has that whole line, or, for the first, has it after a colon.
+  const said = new Set(output);
+  const repeated = (m: string, i: number) => said.has(m) || (i === 0 && output.some((o) => o.endsWith(`: ${m}`)));
+  const lines = [...message.filter((m, i) => !repeated(m, i)), ...output].map((l) => l.slice(0, WIDTH));
   return lines.length > FIRST + 1 + LAST ? [...lines.slice(0, FIRST), "...", ...lines.slice(-LAST)] : lines;
 }

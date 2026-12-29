@@ -57,6 +57,8 @@ test("a message of several lines is logged once, line by line, with the place it
   // Only the lines the output repeats are dropped: here it repeats the first and not the second.
   assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="AssertionError: assert 1 == 2&#10; +  where 1 = f()">/w/test_x.py:5: AssertionError: assert 1 == 2</failure></testcase>').get("t::n"),
     ["+  where 1 = f()", "/w/test_x.py:5: AssertionError: assert 1 == 2"]);
+  // A line that's only the end of one in the output isn't repeated there.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="b&#10;1&#10;2">got ab&#10;line 31&#10;total: 2</failure></testcase>').get("t::n"), ["b", "1", "2", "got ab", "line 31", "total: 2"]);
   // A diff longer than the test above's still ends with the place it failed.
   const diff = Array.from({ length: 30 }, (_, i) => `- line ${i}`).join("\n");
   const long = junitWhy(`<testcase classname="t" name="n"><failure message="${diff}">AssertionError: ${diff}\n ❯ t.test.ts:12:17</failure></testcase>`).get("t::n")!;
