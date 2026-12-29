@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs";
 import { checkInputs, leftOutOf, loadCheck, qualityInputs, saveCheck } from "./config.ts";
 import { matchesAny } from "./classify.ts";
 import { run } from "./exec.ts";
-import { parseJunit } from "./junit.ts";
+import { junitWhy, parseJunit } from "./junit.ts";
 import { changeOf, combine, outsideTests, read } from "./quality.ts";
 import { overlayTar, Sandbox, stopping, whole, writeLog } from "./sandbox.ts";
 import type { CheckResult, Measurements, Quality, QualityCheck, RepoConfig, Task } from "./types.ts";
@@ -48,7 +48,7 @@ async function gradeTree(image: string, task: Task, repo: RepoConfig, patch: Buf
       const xml = await box.sh(`cat ${junit}`);
       const found = xml.code === 0 ? parseJunit(xml.stdout.toString()) : null;
       for (const [name, passed] of found ?? []) results.set(name, passed);
-      log += `${resultsNote(found)}\n`;
+      log += `${resultsNote(found, xml.code === 0 ? junitWhy(xml.stdout.toString()) : undefined)}\n`;
     }
     return { prepared: true, applied: true, results, log: writeLog(logName, log) };
   } finally {
@@ -56,13 +56,15 @@ async function gradeTree(image: string, task: Task, repo: RepoConfig, patch: Buf
   }
 }
 
-// What one test command's results file held, for the grading log. What a runner prints
-// can't be relied on for it: Vitest's JUnit reporter prints only that the file was written,
-// so a failure there could be judged only by grading the run again.
-export function resultsNote(results: ReadonlyMap<string, boolean> | null): string {
+// What one test command's results file held, for the grading log: each test that didn't
+// pass, and under it what it said (why, from junitWhy). What a runner prints can't be relied
+// on for it: Vitest's JUnit reporter prints only that the file was written, so a failure
+// there could be judged only by grading the run again.
+export function resultsNote(results: ReadonlyMap<string, boolean> | null, why: ReadonlyMap<string, string[]> = new Map()): string {
   if (!results) return "No results file: the runner stopped before it wrote one, so none of its tests passed.\n";
   const failed = [...results].filter(([, passed]) => !passed).map(([name]) => name).sort();
-  return `Results file: ${results.size} tests, ${failed.length} failed or skipped${failed.length ? ":" : "."}\n${failed.map((n) => `  ${n}\n`).join("")}`;
+  const said = (n: string) => (why.get(n) ?? []).map((line) => `      ${line}\n`).join("");
+  return `Results file: ${results.size} tests, ${failed.length} failed or skipped${failed.length ? ":" : "."}\n${failed.map((n) => `  ${n}\n${said(n)}`).join("")}`;
 }
 
 // Runs the repo's quality checks on the starting code, plus a patch if there is one. In a

@@ -120,8 +120,8 @@ affects a pick, and isn't tested for chance.
   API. `rd-blog` is public, so otherwise an agent could read the real fix.
 - **No marking its own work.** Grading uses a new sandbox, the PR's own tests, and only the
   agent's changes outside the test folders.
-- **A failure can be read.** A failed run's result names the first tests that failed, and its
-  log in `work/logs/` names all of them, and which gave no result at all.
+- **A failure can be read.** A failed run's result names the first tests that failed. Its log
+  in `work/logs/` names all of them, with what each one said, and which gave no result at all.
 - **Broken runs aren't failures.** An API error is recorded as an error and tried again.
 - **Old results expire.** Change a task, its instruction or a setup, and the results that
   described the old version are left out. When a clone needed to check a result's plugin

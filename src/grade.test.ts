@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkTests, compare, earlierUnstable, noteScore, resultsNote, score, visibleFailure, type Graded } from "./grade.ts";
-import { parseJunit } from "./junit.ts";
+import { junitWhy, parseJunit } from "./junit.ts";
 
 const graded = (results: Record<string, boolean>, extra: Partial<Graded> = {}): Graded => ({ prepared: true, applied: true, log: "", results: new Map(Object.entries(results)), ...extra });
 
@@ -24,6 +24,26 @@ test("JUnit reports from Pest and Vitest are read", () => {
     ['tests/A.php::it a > b & "c"', true], ["tests/A.php::fails", false],
     ["tests/b.test.ts::page > works", true], ["tests/b.test.ts::later", false], ["tests/b.test.ts::throws", false],
   ]);
+});
+
+test("what a failed test said is read from the report, cut to its first lines", () => {
+  const long = Array.from({ length: 12 }, (_, i) => `at frame ${i}`).join("\n");
+  const why = junitWhy(`<testsuite>
+    <testcase name="passes" file="tests/A.php::passes"/>
+    <testcase classname="tests/b.test.ts" name="shows it"><failure message="form.setError is not a function" type="TypeError">TypeError: form.setError is not a function
+ ❯ onError resources/js/Edit.vue:331:22 &lt;anonymous&gt;</failure></testcase>
+    <testcase name="fails" file="tests/A.php::fails"><failure type="x"><![CDATA[Failed asserting that 404 is 200.]]></failure></testcase>
+    <testcase classname="tests/b.test.ts" name="throws"><error message="${"x".repeat(400)}">${long}</error></testcase>
+    <testcase classname="tests/b.test.ts" name="later"><skipped/></testcase>
+    <testcase classname="tests/b.test.ts" name="bare"><failure/></testcase>
+  </testsuite>`);
+  assert.deepEqual([...why.keys()], ["tests/b.test.ts::shows it", "tests/A.php::fails", "tests/b.test.ts::throws", "tests/b.test.ts::later", "tests/b.test.ts::bare"]);
+  // The message isn't repeated when the body starts with it.
+  assert.deepEqual(why.get("tests/b.test.ts::shows it"), ["TypeError: form.setError is not a function", "❯ onError resources/js/Edit.vue:331:22 <anonymous>"]);
+  assert.deepEqual(why.get("tests/A.php::fails"), ["Failed asserting that 404 is 200."]);
+  const cut = why.get("tests/b.test.ts::throws")!;
+  assert.deepEqual([cut.length, cut[0]!.length, cut[1], cut.at(-1)], [8, 200, "at frame 0", "..."]);
+  assert.deepEqual([why.get("tests/b.test.ts::later"), why.get("tests/b.test.ts::bare")], [["skipped"], []]);
 });
 
 test("a name used twice passes only if both tests pass", () => {
@@ -157,6 +177,8 @@ test("a failed grade names the tests that failed, and which gave no result", () 
 
 test("the log says what each results file held, since some runners print nothing about a failure", () => {
   assert.equal(resultsNote(new Map([["a::x", true], ["a::z", false], ["a::y", false]])), "Results file: 3 tests, 2 failed or skipped:\n  a::y\n  a::z\n");
+  assert.equal(resultsNote(new Map([["a::x", true], ["a::z", false], ["a::y", false]]), new Map([["a::z", ["TypeError: no", "at x"]], ["a::x", ["never shown"]]])),
+    "Results file: 3 tests, 2 failed or skipped:\n  a::y\n  a::z\n      TypeError: no\n      at x\n");
   assert.equal(resultsNote(new Map([["a::x", true]])), "Results file: 1 tests, 0 failed or skipped.\n");
   assert.equal(resultsNote(new Map()), "Results file: 0 tests, 0 failed or skipped.\n", "a file with no tests in it was still written");
   assert.equal(resultsNote(null), "No results file: the runner stopped before it wrote one, so none of its tests passed.\n");

@@ -300,7 +300,7 @@ compare the setups.
   them would show nothing. C needs tasks that some setup fails, not only more tasks.
 - **Tries mostly agree.** Of the 14 pairs of task and setup, one had tries that disagreed.
 - **The one failure was the task's fault.** It was PR 112 with `sonnet-kit`, try 3; the other four
-  tries passed. The log didn't name the test (it does since 2026-12-29), so the saved patch was graded
+  tries passed. The log didn't name the test or what it said (it does since 2026-12-29), so the saved patch was graded
   again, twice, with the same result: `EditConflict.test.ts`, "does the same when the form uploads
   an image", which the starting code passed. To show the server's errors after an image upload, the
   patch calls `form.setError()`, which that test's fake form doesn't have. With that one line
