@@ -8,8 +8,9 @@ Status: **steps 0 to 6 done** (2026-12-23), and the flaky test is out of the gra
 The pilot on the 5.6 models is done (2026-12-28) and passes its "go on" test (**Paid runs**, B).
 Step 7 is done (2026-12-28), and with it every build step; `recommend` and `backtest` now count
 every setup on the same number of tries. A failed grade names its tests, in the run's result and
-its log (2026-12-29). Next are PR 112's instruction, due before the next paid runs of it, and the
-second repo (**Follow-ups**). No paid step starts until the owner says so.
+its log (2026-12-29). Next are two follow-ups due before paid runs, refusing a setup named twice
+(before any) and PR 112's instruction (before any of that task), and the second repo
+(**Follow-ups**). No paid step starts until the owner says so.
 
 ## The question
 
