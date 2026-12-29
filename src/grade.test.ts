@@ -52,6 +52,15 @@ test("a message of several lines is logged once, line by line, with the place it
   const message = "expected spy to be called with arguments: [ 'a' ]\n\nReceived:\n\n  1st call:\n\n  [\n-   'a'\n+   'b'\n  ]";
   const why = junitWhy(`<testcase classname="t.test.ts" name="calls"><failure message="${message}" type="AssertionError">AssertionError: ${message}\n ❯ t.test.ts:12:17</failure></testcase>`).get("t.test.ts::calls")!;
   assert.deepEqual(why, ["AssertionError: expected spy to be called with arguments: [ 'a' ]", "Received:", "1st call:", "[", "-   'a'", "+   'b'", "]", "❯ t.test.ts:12:17"]);
+  // For a spy, Vitest colors the message and not the output. XML can't hold the escape
+  // character, so only the rest of each color code is left. Copied from a real report.
+  const colored = "expected &quot;vi.fn()&quot; to be called with arguments: [ &apos;a&apos; ][90m\n\nReceived:\n\n[1m  1st vi.fn() call:\n\n[22m[2m  [[22m\n[32m-   &quot;a&quot;,[90m\n[31m+   &quot;b&quot;,[90m\n[2m  ][22m\n[39m[90m\n\nNumber of calls: [1m1[22m\n[39m";
+  const plain = "AssertionError: expected &quot;vi.fn()&quot; to be called with arguments: [ &apos;a&apos; ]\n\nReceived:\n\n  1st vi.fn() call:\n\n  [\n-   &quot;a&quot;,\n+   &quot;b&quot;,\n  ]\n\n\nNumber of calls: 1\n\n ❯ t.test.ts:8:58";
+  assert.deepEqual(junitWhy(`<testcase classname="t" name="n"><failure message="${colored}" type="AssertionError">\n${plain}\n</failure></testcase>`).get("t::n"),
+    ['AssertionError: expected "vi.fn()" to be called with arguments: [ \'a\' ]', "Received:", "1st vi.fn() call:", "[", '-   "a",', '+   "b",', "]", "Number of calls: 1", "❯ t.test.ts:8:58"]);
+  // Text that only looks like a color code is left in what's shown.
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="rate(x[5m])">other</failure></testcase>').get("t::n"), ["rate(x[5m])", "other"]);
+  assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="rate(x[5m])">Error: rate(x[5m])</failure></testcase>').get("t::n"), ["Error: rate(x[5m])"]);
   // A message the output doesn't repeat is kept, each of its lines on its own.
   assert.deepEqual(junitWhy('<testcase classname="t" name="n"><failure message="one\ntwo">three</failure></testcase>').get("t::n"), ["one", "two", "three"]);
   // Only the lines the output repeats are dropped: here it repeats the first and not the second.

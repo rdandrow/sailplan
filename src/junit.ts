@@ -33,6 +33,9 @@ export function parseJunit(xml: string): Map<string, boolean> {
 }
 
 const WHY = /<(failure|error)\b((?:\s+[\w:.-]+\s*=\s*"[^"]*")*)\s*(?:\/>|>([\s\S]*?)<\/\1>)/g;
+// A terminal color code. The escape character that starts one isn't allowed in XML, so
+// Vitest's reporter takes it out and leaves the rest.
+const COLOR = /\x1b?\[\d+(?:;\d+)*m/g;
 // A long failure keeps its first lines and its last, where a runner says which line failed.
 const FIRST = 19, LAST = 4, WIDTH = 200;
 
@@ -58,8 +61,10 @@ function whatItSaid(attrs: string, text: string): string[] {
   // Vitest's output repeats the whole message, after the error's type on its first line
   // ("TypeError: ..."); pytest puts the place there. So a message line is dropped only when
   // the output has that whole line, or, for the first, has it after a colon.
+  // Colors are ignored in comparing: Vitest leaves them in a spy's message only.
   const said = new Set(output);
-  const repeated = (m: string, i: number) => said.has(m) || (i === 0 && output.some((o) => o.endsWith(`: ${m}`)));
+  const repeated = (line: string, i: number) => [line, line.replace(COLOR, "").trim()].some((m) =>
+    m === "" || said.has(m) || (i === 0 && output.some((o) => o.endsWith(`: ${m}`))));
   const lines = [...message.filter((m, i) => !repeated(m, i)), ...output].map((l) => l.slice(0, WIDTH));
   return lines.length > FIRST + 1 + LAST ? [...lines.slice(0, FIRST), "...", ...lines.slice(-LAST)] : lines;
 }
