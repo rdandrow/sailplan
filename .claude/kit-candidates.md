@@ -98,7 +98,7 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   before offering them" should cover a choice between methods too: run each on invented data
   and put the numbers in the question. Evidence: Sailplan plan step 7. Two ways to share an
   error budget were both provably safe; a 40-line scratch simulation showed one cut the
-  answer the project most needs from 71% to 48%, which the owner could then choose on.
+  answer the project most needs from 68% to 48%, which the owner could then choose on.
 - KC-11 [open] 2026-12-28 (kit-testing:review-tests): In the mutation step, mutate the thin
   code that connects a tested function to its command or route as well (which argument is
   passed on, which branch prints), with an end-to-end test as the one that must fail.

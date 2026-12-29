@@ -164,9 +164,9 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    working at once, the one that began first can save last (`/code-review` found this). Each look is held to its share of 5% divided by the setups named. The
    shares add up to 5%, so the limit holds whatever the looks have in common, and a look's
    share grows with the square of its task count. Equal shares were tried: with looks at 50,
-   100 and 200 tasks, far-apart setups stopped at 61 tasks on average and not 74, but two
-   equal setups got "no real difference" 48% of the time and not 71% (78% with one look at
-   200; 2,000 trials each). The answer is the latest look's that claims anything.
+   100 and 200 tasks, far-apart setups stopped at 62 tasks on average and not 76, but two
+   equal setups (80%) got "no real difference" 48% of the time and not 68% (74% with one look at
+   200; 4,000 trials each). The answer is the latest look's that claims anything.
    `run --stop-early A` ends a setup's runs at its first claim against `A`, or after its last
    look, and makes no run of `A` on a task that no setup still compared with it can run,
    nor of another setup on a task that `A` can't run. Every setup named counts as a comparison from the start: counting only those with

@@ -22,7 +22,7 @@ published (`CLAUDE.md` rule 4).
    `src/compare.ts`):
    - Fix the looks before the runs, in config, and give each a share of the budget that
      adds up to all of it. Measure what a way of sharing costs before choosing it: equal
-     shares stopped far-apart setups a little sooner and cut "no real difference" from 71%
+     shares stopped far-apart setups a little sooner and cut "no real difference" from 68%
      to 48%.
    - A look must read data that never changes afterwards, or reading it again is one more
      look nobody counted. Fix the order (by when a result was saved, not when its run
