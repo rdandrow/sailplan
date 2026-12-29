@@ -315,7 +315,7 @@ compare the setups.
   because the instruction says to leave tests whose mocks lack something the change needs: the same
   trap as PR 113's on the 5.5 models. The instruction was changed on 2026-12-29: it says to show `form.errors.published_at`, and which
   form methods the pages may call. PR 12's audit found the same trap in the two composables the
-  page tests replace, so it also says to need nothing new from those. It's marked a draft until the owner has read it, so no run uses it before then. That set aside PR 112's 15 results, which cost $18.72.
+  page tests replace, so it also says to use only what each page already takes from those. It's marked a draft until the owner has read it, so no run uses it before then. That set aside PR 112's 15 results, which cost $18.72.
 - **The kit's skills are used now.** 19 of the 20 `sonnet-kit` runs used `kit-dev:work-step`, and
   2 used `kit-testing:review-tests`. On the four tasks both did, a `sonnet-kit` run cost $1.08 on average
   and a `sonnet` run $0.63.
