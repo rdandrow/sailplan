@@ -131,8 +131,8 @@ and git (reading target repos); `gh` is optional, for drafting a task from its P
 ## CI
 
 - **Workflows:** `.github/workflows/ci.yml`, on PRs and pushes to `main`: `Sailplan
-  checks` runs `scripts/check.sh` on Ubuntu (unit tests only, no Docker), in about a
-  minute and a half (the simulations in `src/compare.test.ts` take most of it)
+  checks` runs `scripts/check.sh` on Ubuntu (unit tests only, no Docker), in a little over
+  two minutes (the simulations in `src/compare.test.ts` take most of it)
 - **Required checks:** `Sailplan checks`. The `main` ruleset (made 2026-12-15) requires
   it and a PR, and blocks force-pushes and deletion; repo admins can bypass it
 - **Artifacts:** n/a
