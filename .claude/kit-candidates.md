@@ -124,5 +124,5 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   minutes, and it then showed the fix working.
 - KC-15 [open] 2026-12-29 (kit-testing:review-tests): In the mutation step, also delete each
   call that connects a new function to the program, not only lines inside the function.
-  Evidence: Sailplan PR 11 listed 22 mutations of its new functions, all caught, while
-  deleting the two calls that put their output in the log passed every test.
+  Evidence: Sailplan PR 11 reported 22 mutations of two files, all caught, while
+  deleting the two calls that put the new output in the log passed every unit test.
