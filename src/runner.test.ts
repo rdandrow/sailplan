@@ -88,7 +88,7 @@ test("stopping early, a run is needed only while a comparison can still use it",
   const old = { ...task, id: "pr-0" };
   // The kit can't run a task older than its plugins.
   const cantRun = (s: { name: string }, t: { id: string }) => (s.name === "kit" && t.id === "pr-0" ? "it's older than the plugins" : null);
-  const why = (setup: typeof cheap, t: typeof task, done: [string, string][]) => notNeeded({ task: t, setup, repeat: 1 }, "cheap", [strong, kit], new Map(done), repo, cantRun);
+  const why = (setup: typeof cheap, t: typeof task, done: [string, string][]) => notNeeded({ task: t, setup, repeat: 1 }, cheap, [strong, kit], new Map(done), repo, cantRun);
   assert.equal(why(strong, task, []), undefined);
   assert.equal(why(strong, task, [["strong", "the answer is in"]]), "No more runs with strong: the answer is in");
   assert.equal(why(kit, task, [["strong", "the answer is in"]]), undefined);
@@ -97,6 +97,10 @@ test("stopping early, a run is needed only while a comparison can still use it",
   assert.equal(why(cheap, old, []), undefined, "strong is still open, and can run it");
   assert.equal(why(cheap, old, [["strong", "the answer is in"]]), "No run of pr-0 with cheap: no setup still compared with it can run that task");
   assert.equal(why(cheap, task, [["strong", "a"], ["kit", "b"]]), "No more runs with cheap: every comparison with it is settled");
+  // Nor does a setup run a task the baseline can't: a look needs both.
+  const against = (t: typeof task) => notNeeded({ task: t, setup: strong, repeat: 1 }, kit, [strong], new Map(), repo, cantRun);
+  assert.equal(against(old), "No run of pr-0 with strong: kit can't run that task, so there'd be nothing to compare it with");
+  assert.equal(against(task), undefined);
 });
 
 test("spending never passes the limit, even if every run costs its cap", async () => {

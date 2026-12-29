@@ -326,7 +326,7 @@ const commands: Record<string, () => Promise<void> | void> = {
       return done;
     };
     const compared = setups.filter((s) => s.name !== early);
-    const skip = (t: Trial, done = settled()) => (early === undefined ? undefined : notNeeded(t, early, compared, done, repo));
+    const skip = (t: Trial, done = settled()) => (early === undefined ? undefined : notNeeded(t, setups.find((s) => s.name === early)!, compared, done, repo));
     if (early !== undefined) {
       say(`Stopping early: ${others.join(", ")} against ${early}, tested at ${looks!.lookAt.join(", ")} tasks that both have finished${looks!.tries === 1 ? "" : ` ${looks!.tries} tries of`}. A setup's runs end at its first clear answer, or at its last look.`);
     }

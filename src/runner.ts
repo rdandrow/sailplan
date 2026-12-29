@@ -43,15 +43,16 @@ export function pending(tasks: readonly Task[], setups: readonly Setup[], repeat
 // Stopping early: why a run is no longer needed, or undefined. done: the setups whose
 // comparison with the baseline is settled, each with the reason. The baseline goes on while
 // any comparison is open, but not on a task that no setup still compared with it can run
-// (one older than its plugins): nothing would ever read that run.
+// (one older than its plugins), and no setup runs a task the baseline can't: a look counts
+// only tasks both have finished, so nothing would ever read that run.
 export const ended = (setup: string, why: string) => `No more runs with ${setup}: ${why}`;
 export const ALL_SETTLED = "every comparison with it is settled";
 
-export function notNeeded(t: Trial, baseline: string, others: readonly Setup[], done: ReadonlyMap<string, string>, repo: RepoConfig, cantRun: typeof unavailable = unavailable): string | undefined {
+export function notNeeded(t: Trial, baseline: Setup, others: readonly Setup[], done: ReadonlyMap<string, string>, repo: RepoConfig, cantRun: typeof unavailable = unavailable): string | undefined {
   const name = t.setup.name;
   const why = done.get(name);
   if (why !== undefined) return ended(name, why);
-  if (name !== baseline) return undefined;
+  if (name !== baseline.name) return cantRun(baseline, t.task, repo) ? `No run of ${t.task.id} with ${name}: ${baseline.name} can't run that task, so there'd be nothing to compare it with` : undefined;
   const open = others.filter((s) => !done.has(s.name));
   if (open.length === 0) return ended(name, ALL_SETTLED);
   return open.some((s) => !cantRun(s, t.task, repo)) ? undefined : `No run of ${t.task.id} with ${name}: no setup still compared with it can run that task`;

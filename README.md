@@ -93,7 +93,7 @@ the readings can be fixed in advance, as `stopEarly` in `config/setups.yaml`:
   the answer stays "can't tell yet".
 - `run --stop-early A` runs task by task and ends a setup's runs at its first claim against
   `A`, or after its last look. `A` itself stops when every other setup has, and skips a task
-  that none of those still running can run.
+  that none of those still running can run. The others skip a task that `A` can't run.
 - `simulate --look-at 30,60,100` shows, on invented data, how often each answer would come
   and how many tasks would be run, beside one test at the last count.
 

@@ -168,7 +168,8 @@ None of these costs money or needs an API key. Each one ends with its own tests 
    equal setups got "no real difference" 48% of the time and not 71% (78% with one look at
    200; 2,000 trials each). The answer is the latest look's that claims anything.
    `run --stop-early A` ends a setup's runs at its first claim against `A`, or after its last
-   look, and makes no run of `A` on a task that no setup still compared with it can run. Every setup named counts as a comparison from the start: counting only those with
+   look, and makes no run of `A` on a task that no setup still compared with it can run,
+   nor of another setup on a task that `A` can't run. Every setup named counts as a comparison from the start: counting only those with
    enough tasks, as `compare` does without looks, would test a late setup at a level the
    earlier looks never allowed for. It's off until the owner sets the looks (**Paid runs**,
    C).
